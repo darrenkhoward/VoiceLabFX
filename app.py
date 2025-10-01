@@ -1825,7 +1825,10 @@ def create_app():
 
         with gr.Row():
             mic = gr.Audio(sources=["upload"], type="filepath", label="Input WAV/MP3/FLAC")
-            out = gr.Audio(type="filepath", label="Processed Output")
+            out = gr.Audio(type="filepath", label="Processed Output (Play or Download)")
+
+        with gr.Row():
+            download_file = gr.File(label="📥 Download Processed Audio", interactive=False)
 
         with gr.Row():
             preset_dd = gr.Dropdown(
@@ -2012,8 +2015,13 @@ def create_app():
             api_name=False
         )
 
+        def process_with_download(*args):
+            """Wrapper to return both audio player and download file"""
+            audio_path, status_msg = process_editor_request(*args)
+            return audio_path, audio_path, status_msg
+
         run.click(
-            process_editor_request,
+            process_with_download,
             inputs=[
                 mic,
                 dereverb, src_hpf, src_lpf, leveler_amt,
@@ -2032,7 +2040,7 @@ def create_app():
                 dog_files, dog_ev, dog_vol,
                 normalize_output
             ],
-            outputs=[out, status]
+            outputs=[out, download_file, status]
         )
 
         # Presets (dict schema) — dropdown, save, reload
