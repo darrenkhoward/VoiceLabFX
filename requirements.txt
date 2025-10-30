@@ -4,6 +4,9 @@
 # Web UI (MUST be 4.20.0 for Python 3.9 compatibility)
 gradio==4.20.0
 
+# Pin huggingface_hub to compatible version with gradio 4.20.0
+huggingface_hub<0.20.0
+
 # Audio processing
 numpy>=1.24.0
 scipy>=1.10.0
