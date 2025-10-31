@@ -591,17 +591,17 @@ def convolve_ir(x: np.ndarray, ir_path: Optional[str], mix_percent: float = 0.0)
     # Remove DC offset from convolution result
     wet = wet - np.mean(wet)
 
-    # Add short fade-in to wet signal to prevent click (5ms)
-    fade_samples = int(0.005 * SR)
-    if len(wet) > fade_samples:
-        fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32)
-        wet[:fade_samples] *= fade_in
-
     # Crossfade: 0% = dry only, 100% = wet only
     result = (x * (1.0 - mix) + wet * mix).astype(np.float32)
 
     # Remove DC offset from final result
     result = result - np.mean(result)
+
+    # Apply fade-in to final result to prevent convolution click (10ms)
+    fade_samples = int(0.010 * SR)
+    if len(result) > fade_samples:
+        fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32)
+        result[:fade_samples] *= fade_in
 
     return result
 
@@ -1316,15 +1316,6 @@ def process_audio(
     if len(y)<int(0.05*SR): return None,"Input too short."
     if len(y)>30*60*SR: return None,"Input too long (>30m)."
 
-    # CLICK FIX: Simple approach - just apply fade-in to whatever we have
-    # No trimming, no silence prepending - just smooth fade from zero
-    fade_samples = int(0.100 * SR)  # 100ms fade
-
-    if len(y) > fade_samples:
-        # Apply smooth fade-in from absolute zero
-        fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32)
-        y[:fade_samples] *= fade_in
-
     # Remove DC offset from input to prevent clicks
     y = y - np.mean(y)
 
@@ -1568,15 +1559,11 @@ def process_audio(
     # DC offset removal
     y = y - np.mean(y)
 
-    # Trim first 2ms (potential click zone) and add 10ms fade-in
-    trim_samples = int(0.002 * SR)  # 2ms trim
-    fade_samples = int(0.010 * SR)  # 10ms fade
+    # Apply 100ms fade-in from absolute zero (no trimming)
+    fade_samples = int(0.100 * SR)  # 100ms fade
 
-    if len(y) > trim_samples + fade_samples:
-        # Remove first 2ms
-        y = y[trim_samples:]
-
-        # Apply 10ms fade-in
+    if len(y) > fade_samples:
+        # Force first sample to zero, then fade in
         fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32)
         y[:fade_samples] *= fade_in
 
