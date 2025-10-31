@@ -1316,6 +1316,23 @@ def process_audio(
     if len(y)<int(0.05*SR): return None,"Input too short."
     if len(y)>30*60*SR: return None,"Input too long (>30m)."
 
+    # AGGRESSIVE CLICK FIX: Trim first 50ms and prepend silence with fade
+    # This ensures we start from true zero
+    trim_samples = int(0.050 * SR)  # 50ms trim
+    fade_samples = int(0.030 * SR)  # 30ms fade
+
+    if len(y) > trim_samples:
+        # Remove first 50ms (potential click zone from input file)
+        y = y[trim_samples:]
+
+        # Prepend silence and fade in
+        silence = np.zeros(fade_samples, dtype=np.float32)
+        y = np.concatenate([silence, y])
+
+        # Apply fade-in over the silence + first part of audio
+        fade_in = np.linspace(0, 1, fade_samples * 2, dtype=np.float32)
+        y[:len(fade_in)] *= fade_in
+
     # Remove DC offset from input to prevent clicks
     y = y - np.mean(y)
 
