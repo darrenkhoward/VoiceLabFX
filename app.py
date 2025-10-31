@@ -275,18 +275,8 @@ def _mono_sr(y: np.ndarray, sr: int, target: int = SR) -> np.ndarray:
     return y.astype(np.float32)
 
 def _save_wav_tmp(y: np.ndarray, sr: int = SR) -> str:
-    # NUCLEAR OPTION: Force fade-in at save time to eliminate any clicks
+    # Just save - fade-in is handled in process_audio
     y = y.astype(np.float32)
-
-    # Remove DC offset
-    y = y - np.mean(y)
-
-    # Apply 20ms fade-in to absolutely guarantee no click
-    fade_samples = int(0.020 * sr)  # 20ms
-    if len(y) > fade_samples:
-        fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32)
-        y[:fade_samples] *= fade_in
-
     f = tempfile.NamedTemporaryFile(prefix="vlab_", delete=False, suffix=".wav", dir=TMP_DIR)
     sf.write(f.name, y, sr)
     return f.name
