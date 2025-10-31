@@ -1539,15 +1539,19 @@ def process_audio(
         y = normalize_peak(y, 0.97)
         norm_note = ""
 
-    # 9) Remove DC offset and apply fade-in to prevent clicks
-    # DC offset removal
-    y = y - np.mean(y)
-
-    # Apply 100ms fade-in from absolute zero (no trimming)
+    # 9) CLICK FIX: Trim first 50ms (potential click zone), then apply 100ms fade-in
+    # This guarantees we start from absolute digital silence
+    trim_samples = int(0.050 * SR)  # 50ms trim
     fade_samples = int(0.100 * SR)  # 100ms fade
 
-    if len(y) > fade_samples:
-        # Force first sample to zero, then fade in
+    if len(y) > trim_samples + fade_samples:
+        # Remove first 50ms (where clicks typically occur)
+        y = y[trim_samples:]
+
+        # Remove DC offset
+        y = y - np.mean(y)
+
+        # Apply 100ms fade-in from absolute zero
         fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32)
         y[:fade_samples] *= fade_in
 
