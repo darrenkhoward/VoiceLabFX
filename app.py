@@ -597,12 +597,6 @@ def convolve_ir(x: np.ndarray, ir_path: Optional[str], mix_percent: float = 0.0)
     # Remove DC offset from final result
     result = result - np.mean(result)
 
-    # Apply fade-in to final result to prevent convolution click (10ms)
-    fade_samples = int(0.010 * SR)
-    if len(result) > fade_samples:
-        fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32)
-        result[:fade_samples] *= fade_in
-
     return result
 
 def _bg_random_start(bed: np.ndarray, target_len: int) -> np.ndarray:
