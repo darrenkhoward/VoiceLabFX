@@ -564,7 +564,8 @@ def convolve_ir(x: np.ndarray, ir_path: Optional[str], mix_percent: float = 0.0)
     ir,sr=_load_audio(ir_path); ir=_mono_sr(ir,sr,SR)
     if len(ir)<8: return x
 
-    # Normalize IR
+    # Normalize IR and remove DC offset
+    ir = ir - np.mean(ir)  # Remove DC offset
     ir=ir/(np.max(np.abs(ir))+1e-9)
 
     # Convolve with mode="full" to get complete result, then trim to original length
@@ -1287,6 +1288,9 @@ def process_audio(
     y,sr=_load_audio(mic_path); y=_mono_sr(y,sr,SR)
     if len(y)<int(0.05*SR): return None,"Input too short."
     if len(y)>30*60*SR: return None,"Input too long (>30m)."
+
+    # Remove DC offset from input to prevent clicks
+    y = y - np.mean(y)
 
     # 1) Source cleanup
     modern = quality_tier in ("high", "ultra_high")
