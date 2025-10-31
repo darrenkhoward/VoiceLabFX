@@ -814,13 +814,15 @@ def apply_phone_quality_tier(y: np.ndarray, tier: str, custom_params: dict = Non
         }
     }
 
-    # Use custom parameters if provided, otherwise use tier defaults
+    # Start with tier defaults, then merge custom overrides
+    params = tiers.get(tier, tiers["standard"]).copy()
+    description = params["description"]
+
+    # Merge custom parameter overrides if provided
     if custom_params:
-        params = custom_params
-        description = "Custom Quality"
-    else:
-        params = tiers.get(tier, tiers["standard"])
-        description = params["description"]
+        params.update(custom_params)
+        if tier == "custom":
+            description = "Custom Quality"
 
     # Apply bandwidth filtering
     low_freq, high_freq = params["bandwidth"]
@@ -1399,23 +1401,24 @@ def process_audio(
         y = (y * (0.707 / peak)).astype(np.float32)
 
     # 5) Comprehensive Phone Quality System
-    if quality_tier != "custom":
-        # Use predefined quality tier
-        y, quality_description = apply_phone_quality_tier(y, quality_tier)
-        codec_status = quality_description
-    else:
-        # Use custom parameters
-        custom_params = {
-            "bandwidth": (float(custom_low_freq), float(custom_high_freq)),
-            "sample_rate_factor": 1.0,  # Keep full rate for custom
-            "bitrate_sim": 32,  # Standard for custom
-            "mu_law_intensity": float(custom_compression),
-            "noise_level": float(custom_noise),
-            "dropout_boost": float(custom_dropout_mult),
-            "garble_boost": float(custom_garble_mult)
-        }
-        y, quality_description = apply_phone_quality_tier(y, "custom", custom_params)
+    # Build custom parameter overrides from sliders (apply to ANY tier)
+    custom_params = {
+        "bandwidth": (float(custom_low_freq), float(custom_high_freq)),
+        "sample_rate_factor": 1.0,  # Keep full rate
+        "bitrate_sim": 32,  # Standard
+        "mu_law_intensity": float(custom_compression),
+        "noise_level": float(custom_noise),
+        "dropout_boost": float(custom_dropout_mult),
+        "garble_boost": float(custom_garble_mult)
+    }
+
+    # Apply quality tier with custom overrides
+    y, quality_description = apply_phone_quality_tier(y, quality_tier, custom_params)
+
+    if quality_tier == "custom":
         codec_status = f"Custom Quality ({int(custom_low_freq)}-{int(custom_high_freq)}Hz)"
+    else:
+        codec_status = f"{quality_description} (adjusted: {int(custom_low_freq)}-{int(custom_high_freq)}Hz)"
 
     # Legacy processing (only for non-modern tiers)
     modern = quality_tier in ["high", "ultra_high"]
