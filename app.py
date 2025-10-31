@@ -791,14 +791,14 @@ def apply_phone_quality_tier(y: np.ndarray, tier: str, custom_params: dict = Non
             "description": "Standard Cellular/PSTN"
         },
         "high": {
-            "bandwidth": (20, 8000),       # HD Voice - wider for modern quality
+            "bandwidth": (80, 14000),      # FaceTime/AAC-ELD - Full-HD Voice quality
             "sample_rate_factor": 1.0,     # NO downsampling to prevent distortion
-            "bitrate_sim": 32,             # Good bitrate
+            "bitrate_sim": 64,             # High bitrate for AAC-ELD
             "mu_law_intensity": 0.0,       # Disable μ-law to prevent distortion
             "noise_level": 0.0,            # No hidden noise - use RF slider
             "dropout_boost": 1.0,          # No multiplier - slider shows true value
             "garble_boost": 1.0,           # No multiplier - slider shows true value
-            "description": "HD Voice/High-Quality VoIP"
+            "description": "FaceTime/HD VoIP (AAC-ELD)"
         },
         "ultra_high": {
             "bandwidth": (20, SR/2),     # Near-source quality - full spectrum
@@ -1561,7 +1561,7 @@ def process_audio(
             "good_landline": (300, 2400, 0.20),
             "bad_landline":  (300, 2400, 0.35),
             "cordless":      (300, 2400, 0.35),
-            "high":          (20, 8000, 0.00),
+            "high":          (80, 14000, 0.00),
             "ultra_high":    (20, int(SR/2), 0.00),
             "ultra_low":     (200, 1800, 0.00),
             "low":           (200, 4000, 0.00),
@@ -1872,11 +1872,11 @@ def create_app():
             btn_reload = gr.Button("🔄 Reload presets.json")
 
         with gr.Tab("Source"):
-            dereverb = gr.Slider(0.0, 2.0, 1.0, step=0.01, label="Noise Reduction (Spectral Gate)")
+            dereverb = gr.Slider(0.0, 4.0, 1.0, step=0.01, label="Noise Reduction (Spectral Gate)")
             src_hpf = gr.Slider(0, 300, 0, step=10, label="Source HPF (Hz)")
             src_lpf = gr.Slider(2000, 20000, 20000, step=100, label="Source LPF (Hz)")
             leveler_amt = gr.Slider(0.0, 1.0, 0.6, step=0.01, label="Leveler Amount (one-knob)")
-            wpe_strength = gr.Slider(0.0, 1.0, 0.0, step=0.01, label="Dereverberation (WPE)", info="0=off, 1=strong; fixed taps/delay inside")
+            wpe_strength = gr.Slider(0.0, 2.0, 0.0, step=0.01, label="Dereverberation (WPE)", info="0=off, 2.0=very strong; fixed taps/delay inside")
             cleanup_mix = gr.Slider(0.0, 1.0, 1.0, step=0.05, label="Cleanup Mix", info="Blend of dereverbed voice (1) vs original tone (0)")
 
         with gr.Tab("Room IR (pre-codec)"):
@@ -1912,12 +1912,12 @@ def create_app():
                 info="Select quality level (only tiers you use) - sliders show true values"
             )
 
-            # Custom quality controls (shown when 'custom' is selected)
-            with gr.Group(visible=False) as custom_controls:
-                gr.Markdown("**Custom Quality Parameters**")
+            # Quality adjustment controls (always visible for fine-tuning)
+            with gr.Group(visible=True) as custom_controls:
+                gr.Markdown("**Quality Adjustments** (Fine-tune any tier)")
                 with gr.Row():
                     custom_low_freq = gr.Slider(20, 1000, 300, step=10, label="Low Freq (Hz)")
-                    custom_high_freq = gr.Slider(1000, 8000, 3400, step=50, label="High Freq (Hz)")
+                    custom_high_freq = gr.Slider(1000, 20000, 3400, step=50, label="High Freq (Hz)")
                 with gr.Row():
                     custom_compression = gr.Slider(0.0, 1.0, 0.3, step=0.05, label="Compression Intensity")
                     custom_noise = gr.Slider(0.0, 0.2, 0.03, step=0.005, label="Noise Level")
@@ -1987,7 +1987,8 @@ def create_app():
                     "custom": {"dropout_boost": 1.0, "garble_boost": 1.0, "stutter_amt": 0.002, "noise_level": 0.001}
                 }
 
-                show_custom = tier == "custom"
+                # Always show adjustment controls for all tiers
+                show_custom = True
                 tier_params = tiers.get(tier, tiers["standard"])
 
                 # Show ACTUAL final values that will be applied (not just suggestions)
