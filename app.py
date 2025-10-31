@@ -1850,6 +1850,95 @@ def save_presets(obj: Dict[str, Any]):
         with open(PRESETS_PATH,"w") as f: json.dump(obj,f,indent=2)
     except Exception: pass
 
+# ───────────────── API ENDPOINT ─────────────────
+def process_api(audio_input, preset_name: str = "Bathroom Caller"):
+    """
+    Simple API endpoint for external integration.
+
+    Args:
+        audio_input: Audio file (upload) or URL string
+        preset_name: Name of preset to apply (default: "Bathroom Caller")
+
+    Returns:
+        Processed audio file path
+    """
+    import requests
+
+    # Load presets
+    presets_data = load_presets()
+    preset = presets_data.get("presets", {}).get(preset_name)
+
+    if not preset:
+        return None, f"❌ Preset '{preset_name}' not found. Available: {', '.join(presets_data.get('presets', {}).keys())}"
+
+    # Handle audio input (URL or file upload)
+    try:
+        if isinstance(audio_input, str):
+            # It's a URL - download it
+            temp_input = os.path.join(TMP_DIR, f"api_input_{int(time.time()*1000)}.mp3")
+            response = requests.get(audio_input, timeout=30)
+            response.raise_for_status()
+            with open(temp_input, 'wb') as f:
+                f.write(response.content)
+            audio_path = temp_input
+        else:
+            # It's a file upload
+            audio_path = audio_input if isinstance(audio_input, str) else audio_input.name
+    except Exception as e:
+        return None, f"❌ Failed to load audio: {str(e)}"
+
+    # Flatten preset to get all parameters
+    if "source" in preset:
+        # Schema 2 (nested)
+        cfg = flatten_schema2_preset(preset)
+    else:
+        # Schema 1 (flat)
+        cfg = preset
+
+    # Extract parameters with defaults
+    def v(k, d): return cfg.get(k, d)
+
+    # Call process_audio with preset parameters
+    try:
+        output_path, status = process_audio(
+            audio_path,
+            # Source cleanup
+            v("dereverb", 1.0), v("src_hpf", 0), v("src_lpf", 20000), v("leveler_amt", 0.6),
+            v("wpe_strength", 0.0), v("cleanup_mix", 1.0),
+            # Room IR
+            v("room_ir_file", None), v("room_ir_gain", 0),
+            # Background
+            v("bg_file", None), v("bg_ir_file", None), v("bg_ir_gain", 0),
+            v("bg_gain", -20), v("bg_hpf", 0), v("bg_lpf", SR/2), v("bg_duck", -12),
+            # Quality tier
+            v("quality_tier", "standard"),
+            v("custom_low_freq", 300), v("custom_high_freq", 3400),
+            v("custom_compression", 0.3), v("custom_noise", 0.03),
+            v("custom_dropout_mult", 1.0), v("custom_garble_mult", 1.0),
+            # Legacy codec
+            v("bandwidth", "narrowband"), v("opus_br", 24), v("post_mu", 0.0),
+            # Network artifacts
+            v("plc_ms", 20), v("dropout_prob", 0.0), v("dropout_depth", -40),
+            v("garble_p", 0.0), v("stutter_a", 0.0), v("jitter_a", 0.0),
+            v("buffer_p", 0.0), v("reorder_p", 0.0),
+            v("codec_type", "none"), v("codec_intensity", 0.0),
+            v("mic_proximity", 0.0), v("mic_type", "handset"),
+            v("mp3_a", 0.0), v("rf_a", 0.0),
+            # Handset IR
+            v("handset_ir_file", None), v("handset_ir_gain", 0),
+            # SFX generators
+            v("traffic_files", []), v("traffic_ev_min", 0), v("traffic_vol_db", -10),
+            v("baby_files", []), v("baby_ev_min", 0), v("baby_vol_db", -15),
+            v("dog_files", []), v("dog_ev_min", 0), v("dog_vol_db", -12),
+            # Output
+            v("target_lufs", -18) is not None
+        )
+
+        return output_path, f"✅ Processed with preset '{preset_name}'"
+    except Exception as e:
+        return None, f"❌ Processing failed: {str(e)}"
+
+
 # ───────────────── UI ─────────────────
 def create_app():
     theme = gr.themes.Soft(primary_hue="purple", secondary_hue="violet")
@@ -2211,7 +2300,63 @@ def create_app():
                                   traf_ev, traf_vol, baby_ev, baby_vol, dog_ev, dog_vol, normalize_output],
                          api_name=False)
 
+        # ───────────────── API TAB ─────────────────
+        with gr.Tab("🔌 API"):
+            gr.Markdown("""
+            ## Simple API for External Integration
 
+            Use this endpoint to process audio with presets programmatically.
+
+            **Endpoint:** `/process` (via Gradio API)
+
+            **Parameters:**
+            - `audio_input`: Audio file upload OR URL string (e.g., `https://example.com/audio.mp3`)
+            - `preset_name`: Preset name (default: "Bathroom Caller")
+
+            **Available Presets:**
+            - 📞 Classic Landline
+            - 📱 Modern Cellular
+            - 🎧 Premium VoIP
+            - 🚦 Street Caller
+            - 📶 Spotty Service
+            - 🛁 Bathroom Caller
+            - 🎉 Bathroom Party
+            - 🎯 True Source
+
+            **Example (JavaScript):**
+            ```javascript
+            const response = await fetch('https://dkh666-voicelabfx.hf.space/call/process', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                data: [
+                  "https://example.com/audio.mp3",  // audio URL
+                  "Bathroom Caller"                  // preset name
+                ]
+              })
+            });
+            const result = await response.json();
+            const audioUrl = result.data[0];  // Processed audio file URL
+            ```
+            """)
+
+            api_audio_input = gr.Textbox(label="Audio URL or File", placeholder="https://static.drdavesultimateprep.com/tts/2025-10-31/ben-test-audio-250425-mp3-03-45-40-pm.mp3")
+            api_preset = gr.Dropdown(
+                choices=["📞 Classic Landline", "📱 Modern Cellular", "🎧 Premium VoIP", "🚦 Street Caller",
+                         "📶 Spotty Service", "🛁 Bathroom Caller", "🎉 Bathroom Party", "🎯 True Source"],
+                value="🛁 Bathroom Caller",
+                label="Preset"
+            )
+            api_run = gr.Button("🚀 Process via API", variant="primary")
+            api_output = gr.Audio(label="Processed Audio")
+            api_status = gr.Textbox(label="Status", interactive=False)
+
+            api_run.click(
+                process_api,
+                inputs=[api_audio_input, api_preset],
+                outputs=[api_output, api_status],
+                api_name="process"  # This creates the /process endpoint
+            )
 
     return demo
 
