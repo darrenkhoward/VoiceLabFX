@@ -575,8 +575,22 @@ def convolve_ir(x: np.ndarray, ir_path: Optional[str], mix_percent: float = 0.0)
     # Trim to original length (keep the beginning where direct sound + early reflections are)
     wet = wet_full[:len(x)]
 
+    # Remove DC offset from convolution result
+    wet = wet - np.mean(wet)
+
+    # Add short fade-in to wet signal to prevent click (5ms)
+    fade_samples = int(0.005 * SR)
+    if len(wet) > fade_samples:
+        fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32)
+        wet[:fade_samples] *= fade_in
+
     # Crossfade: 0% = dry only, 100% = wet only
-    return (x * (1.0 - mix) + wet * mix).astype(np.float32)
+    result = (x * (1.0 - mix) + wet * mix).astype(np.float32)
+
+    # Remove DC offset from final result
+    result = result - np.mean(result)
+
+    return result
 
 def _bg_random_start(bed: np.ndarray, target_len: int) -> np.ndarray:
     """Randomize background start point for uniqueness, then tile/trim to target length."""
