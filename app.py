@@ -55,6 +55,8 @@ BOJAN_PRESET_DEFAULTS: Dict[str, Any] = {
     "quality_tier": "standard",
     "custom_low_freq": 300.0,
     "custom_high_freq": 3400.0,
+    "custom_bitrate": 24.0,
+    "custom_sample_rate_factor": 1.0,
     "custom_compression": 0.0,
     "custom_noise": 0.0,
     "custom_dropout_mult": 1.0,
@@ -1906,24 +1908,24 @@ def create_app():
 
             # Quality tier selector
             quality_tier = gr.Radio(
-                choices=["standard", "high", "ultra_high", "custom"],
+                choices=["good_landline", "bad_landline", "cordless", "ultra_low", "low", "standard", "high", "ultra_high", "custom"],
                 value="high",
                 label="Quality Tier",
-                info="Select quality level (only tiers you use) - sliders show true values"
+                info="All quality presets - adjust with sliders below"
             )
 
             # Quality adjustment controls (always visible for fine-tuning)
             with gr.Group(visible=True) as custom_controls:
                 gr.Markdown("**Quality Adjustments** (Fine-tune any tier)")
                 with gr.Row():
-                    custom_low_freq = gr.Slider(20, 1000, 300, step=10, label="Low Freq (Hz)")
-                    custom_high_freq = gr.Slider(1000, 20000, 3400, step=50, label="High Freq (Hz)")
+                    custom_low_freq = gr.Slider(20, 1000, 300, step=10, label="Low Freq (Hz)", info="Bandwidth low cutoff")
+                    custom_high_freq = gr.Slider(1000, 20000, 3400, step=50, label="High Freq (Hz)", info="Bandwidth high cutoff")
                 with gr.Row():
-                    custom_compression = gr.Slider(0.0, 1.0, 0.3, step=0.05, label="Compression Intensity")
-                    custom_noise = gr.Slider(0.0, 0.2, 0.03, step=0.005, label="Noise Level")
+                    custom_compression = gr.Slider(0.0, 1.0, 0.3, step=0.05, label="Compression Intensity", info="μ-law/codec artifacts")
+                    custom_noise = gr.Slider(0.0, 0.2, 0.03, step=0.005, label="Noise Level", info="Background hiss/static")
                 with gr.Row():
-                    custom_dropout_mult = gr.Slider(0.1, 3.0, 1.0, step=0.1, label="Dropout Multiplier")
-                    custom_garble_mult = gr.Slider(0.1, 3.0, 1.0, step=0.1, label="Garble Multiplier")
+                    custom_dropout_mult = gr.Slider(0.1, 3.0, 1.0, step=0.1, label="Dropout Multiplier", info="Network dropout scaling")
+                    custom_garble_mult = gr.Slider(0.1, 3.0, 1.0, step=0.1, label="Garble Multiplier", info="Digital artifact scaling")
 
             # Legacy controls (still available for fine-tuning)
             gr.Markdown("**Legacy Fine-Tuning Controls**")
