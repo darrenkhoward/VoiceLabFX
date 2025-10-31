@@ -1524,6 +1524,16 @@ def process_audio(
         y = normalize_peak(y, 0.97)
         norm_note = ""
 
+    # 9) Remove DC offset and apply short fade-in to prevent clicks
+    # DC offset removal
+    y = y - np.mean(y)
+
+    # Short fade-in (5ms) to prevent click at start
+    fade_samples = int(0.005 * SR)  # 5ms fade
+    if len(y) > fade_samples:
+        fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32)
+        y[:fade_samples] *= fade_in
+
     # Build status details
     if quality_tier != "custom":
         _tier_map = {
