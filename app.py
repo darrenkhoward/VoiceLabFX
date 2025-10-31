@@ -2360,6 +2360,43 @@ def create_app():
 
     return demo
 
+# ───────────────── SIMPLE REST API (NO QUEUE) ─────────────────
+from flask import Flask, request, jsonify, send_file
+import threading
+
+flask_app = Flask(__name__)
+
+@flask_app.route('/api/process', methods=['POST'])
+def api_process():
+    """Simple REST API endpoint - no Gradio queue"""
+    try:
+        data = request.get_json()
+        audio_url = data.get('audio_url')
+        preset_name = data.get('preset', 'Bathroom Caller')
+
+        if not audio_url:
+            return jsonify({'error': 'Missing audio_url parameter'}), 400
+
+        # Call the processing function
+        result_audio, status = process_api(audio_url, preset_name)
+
+        if result_audio is None:
+            return jsonify({'error': status}), 400
+
+        # Return the processed audio file
+        return send_file(result_audio, mimetype='audio/wav', as_attachment=True, download_name='processed.wav')
+
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+def run_flask():
+    flask_app.run(host='0.0.0.0', port=7861, threaded=True)
+
 if __name__=="__main__":
+    # Start Flask API in background thread
+    flask_thread = threading.Thread(target=run_flask, daemon=True)
+    flask_thread.start()
+
+    # Start Gradio UI
     app = create_app()
     app.queue(default_concurrency_limit=4).launch(server_name="0.0.0.0", server_port=7860)
