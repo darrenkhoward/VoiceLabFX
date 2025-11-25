@@ -2379,7 +2379,7 @@ async def api_process(request: Request):
     """
     Public REST API endpoint (no Gradio queue).
     Expects JSON: {"audio_url": "...", "preset": "Bathroom Caller"}
-    Returns: processed WAV file.
+    Returns: processed MP3 file.
     """
     data = await request.json()
     audio_url = data.get("audio_url")
@@ -2394,7 +2394,7 @@ async def api_process(request: Request):
     if result_audio is None:
         raise HTTPException(status_code=400, detail=status)
 
-    f    from pydub import AudioSegment
+    from pydub import AudioSegment
     import tempfile
 
     with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp_mp3:
@@ -2405,6 +2405,7 @@ async def api_process(request: Request):
         media_type="audio/mpeg",
         filename="processed.mp3",
     )
+
 
 
 
