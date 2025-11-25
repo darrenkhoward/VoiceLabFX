@@ -2360,42 +2360,57 @@ def create_app():
 
     return demo
 
-# ───────────────── SIMPLE REST API (NO QUEUE) ─────────────────
-from flask import Flask, request, jsonify, send_file
-import threading
+# ───────────────── REST API EXPOSED THROUGH GRADIO / FastAPI ─────────────────
 
-flask_app = Flask(__name__)
+import os
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import FileResponse
+import gradio as gr
 
-@flask_app.route('/api/process', methods=['POST'])
-def api_process():
-    """Simple REST API endpoint - no Gradio queue"""
-    try:
-        data = request.get_json()
-        audio_url = data.get('audio_url')
-        preset_name = data.get('preset', 'Bathroom Caller')
+# Build existing Gradio UI
+demo = create_app()
 
-        if not audio_url:
-            return jsonify({'error': 'Missing audio_url parameter'}), 400
+# Create FastAPI backbone app
+api = FastAPI()
 
-        # Call the processing function
-        result_audio, status = process_api(audio_url, preset_name)
 
-        if result_audio is None:
-            return jsonify({'error': status}), 400
+@api.post("/api/process")
+async def api_process(request: Request):
+    """
+    Public REST API endpoint (no Gradio queue).
+    Expects JSON: {"audio_url": "...", "preset": "Bathroom Caller"}
+    Returns: processed WAV file.
+    """
+    data = await request.json()
+    audio_url = data.get("audio_url")
+    preset_name = data.get("preset", "Bathroom Caller")
 
-        # Return the processed audio file
-        return send_file(result_audio, mimetype='audio/wav', as_attachment=True, download_name='processed.wav')
+    if not audio_url:
+        raise HTTPException(status_code=400, detail="Missing audio_url")
 
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    # Reuse existing processing helper
+    result_audio, status = process_api(audio_url, preset_name)
 
-def run_flask():
-    flask_app.run(host='0.0.0.0', port=7861, threaded=True)
+    if result_audio is None:
+        raise HTTPException(status_code=400, detail=status)
 
-if __name__=="__main__":
-    # Start Flask API in background thread
-    flask_thread = threading.Thread(target=run_flask, daemon=True)
-    flask_thread.start()
+    return FileResponse(
+        result_audio,
+        media_type="audio/wav",
+        filename="processed.wav",
+    )
+
+
+# Mount Gradio UI at root "/" on the same ASGI app
+app = gr.mount_gradio_app(api, demo, path="/")
+
+
+# Optional local dev entrypoint (ignored by Hugging Face)
+if __name__ == "__main__":
+    import uvicorn
+    port = int(os.getenv("PORT", "7860"))
+    uvicorn.run(app, host="0.0.0.0", port=port)
+
 
     # Start Gradio UI
     app = create_app()
