@@ -2394,11 +2394,18 @@ async def api_process(request: Request):
     if result_audio is None:
         raise HTTPException(status_code=400, detail=status)
 
-    return FileResponse(
-        result_audio,
-        media_type="audio/wav",
-        filename="processed.wav",
-    )
+    from pydub import AudioSegment
+import tempfile
+
+with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp_mp3:
+    AudioSegment.from_wav(result_audio).export(tmp_mp3.name, format="mp3")
+
+return FileResponse(
+    tmp_mp3.name,
+    media_type="audio/mpeg",
+    filename="processed.mp3",
+)
+
 
 
 # Mount Gradio UI at root "/" on the same ASGI app
