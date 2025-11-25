@@ -2314,14 +2314,14 @@ def create_app():
             - `preset_name`: Preset name (default: "Bathroom Caller")
 
             **Available Presets:**
-            - 📞 Classic Landline
-            - 📱 Modern Cellular
-            - 🎧 Premium VoIP
-            - 🚦 Street Caller
-            - 📶 Spotty Service
-            - 🛁 Bathroom Caller
-            - 🎉 Bathroom Party
-            - 🎯 True Source
+            - Classic Landline
+            - Modern Cellular
+            - Premium VoIP
+            - Street Caller
+            - Spotty Service
+            - Bathroom Caller
+            - Bathroom Party
+            - True Source
 
             **Example (JavaScript):**
             ```javascript
@@ -2342,11 +2342,20 @@ def create_app():
 
             api_audio_input = gr.Textbox(label="Audio URL or File", placeholder="https://static.drdavesultimateprep.com/tts/2025-10-31/ben-test-audio-250425-mp3-03-45-40-pm.mp3")
             api_preset = gr.Dropdown(
-                choices=["📞 Classic Landline", "📱 Modern Cellular", "🎧 Premium VoIP", "🚦 Street Caller",
-                         "📶 Spotty Service", "🛁 Bathroom Caller", "🎉 Bathroom Party", "🎯 True Source"],
-                value="🛁 Bathroom Caller",
-                label="Preset"
-            )
+    choices=[
+        "Classic Landline",
+        "Modern Cellular",
+        "Premium VoIP",
+        "Street Caller",
+        "Spotty Service",
+        "Bathroom Caller",
+        "Bathroom Party",
+        "True Source",
+    ],
+    value="Bathroom Caller",
+    label="Preset",
+)
+
             api_run = gr.Button("🚀 Process via API", variant="primary")
             api_output = gr.Audio(label="Processed Audio")
             api_status = gr.Textbox(label="Status", interactive=False)
