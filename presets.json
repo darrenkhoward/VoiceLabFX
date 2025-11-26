@@ -18,7 +18,7 @@
       ],
       "bg_ir_file": "",
       "bg_ir_gain": 0,
-      "bg_gain": -4.5,
+      "bg_gain": 1.5,
       "bg_hpf": 0,
       "bg_lpf": 7970,
       "bg_duck": -15,
