@@ -2493,7 +2493,22 @@ if __name__=="__main__":
             # result is (output_path, status_message)
             output_path = result[0]
 
-            return FileResponse(output_path, media_type="audio/wav", filename="processed.wav")
+            # Convert WAV to MP3 for consistency with other filters
+            import subprocess
+            mp3_path = output_path.replace('.wav', '.mp3')
+            subprocess.run([
+                'ffmpeg', '-y', '-i', output_path,
+                '-codec:a', 'libmp3lame', '-b:a', '192k',
+                mp3_path
+            ], capture_output=True)
+
+            # Clean up WAV
+            if os.path.exists(mp3_path):
+                os.unlink(output_path)
+                return FileResponse(mp3_path, media_type="audio/mpeg", filename="processed.mp3")
+            else:
+                # Fallback to WAV if MP3 encoding fails
+                return FileResponse(output_path, media_type="audio/wav", filename="processed.wav")
 
         except HTTPException:
             raise
