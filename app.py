@@ -9,12 +9,13 @@ from typing import List, Tuple, Optional, Any, Dict
 
 # HuggingFace Hub for persistent preset saves
 try:
-    from huggingface_hub import HfApi
+    from huggingface_hub import HfApi, hf_hub_download
     HF_HUB_AVAILABLE = True
 except ImportError:
     HF_HUB_AVAILABLE = False
 
 HF_SPACE_ID = "dkh666/voicelabFX"  # Your HuggingFace Space
+HF_DATASET_ID = "dkh666/voicelabfx-presets"  # Separate dataset for presets (no rebuild on update)
 
 import numpy as np
 import soundfile as sf
@@ -1876,6 +1877,7 @@ def flatten_schema2_preset(preset: Dict[str, Any]) -> Dict[str, Any]:
     return flat
 
 def load_presets() -> Dict[str, Any]:
+    """Load presets from HF dataset first, then local file, then defaults."""
     def _blank():
         return {
             "schema": 1,
@@ -1968,6 +1970,24 @@ def load_presets() -> Dict[str, Any]:
                 }
             }
         }
+    # Try loading from HF dataset first (persistent across rebuilds)
+    if HF_HUB_AVAILABLE:
+        try:
+            hf_path = hf_hub_download(repo_id=HF_DATASET_ID, filename="presets.json", repo_type="dataset")
+            with open(hf_path, "r") as f:
+                j = json.load(f)
+            if isinstance(j, dict) and "presets" in j:
+                # Also save locally so we don't re-download every time
+                try:
+                    with open(PRESETS_PATH, "w") as f:
+                        json.dump(j, f, indent=2)
+                except: pass
+                print(f"[load_presets] Loaded from HF dataset")
+                return j
+        except Exception as e:
+            print(f"[load_presets] HF dataset not found, using local: {e}")
+
+    # Fall back to local file
     try:
         if not os.path.exists(PRESETS_PATH): return _blank()
         with open(PRESETS_PATH,"r") as f: j=json.load(f)
@@ -1975,21 +1995,34 @@ def load_presets() -> Dict[str, Any]:
         if "presets" not in j or not isinstance(j["presets"], dict):
             j["presets"]={}
         if "schema" not in j: j["schema"]=2
-
-        # Hardcoded presets are hidden - only load from presets.json
-        # (Hardcoded presets still exist in _blank() as backup but won't appear in dropdown)
-
         return j
     except Exception: return _blank()
 
 def save_presets(obj: Dict[str, Any]):
-    """Save presets locally only. No HF push (that triggers rebuilds)."""
+    """Save presets locally AND to HF dataset (no rebuild trigger)."""
+    # Save locally first
     try:
         with open(PRESETS_PATH, "w") as f:
             json.dump(obj, f, indent=2)
-        print(f"[save_presets] Saved to {PRESETS_PATH}")
+        print(f"[save_presets] Saved locally to {PRESETS_PATH}")
     except Exception as e:
-        print(f"[save_presets] Save failed: {e}")
+        print(f"[save_presets] Local save failed: {e}")
+        return
+
+    # Push to HF dataset (doesn't trigger Space rebuild!)
+    if HF_HUB_AVAILABLE:
+        try:
+            api = HfApi()
+            api.upload_file(
+                path_or_fileobj=PRESETS_PATH,
+                path_in_repo="presets.json",
+                repo_id=HF_DATASET_ID,
+                repo_type="dataset",
+                commit_message="Update presets"
+            )
+            print(f"[save_presets] Pushed to HF dataset (no rebuild)")
+        except Exception as e:
+            print(f"[save_presets] HF dataset push failed: {e}")
 
 # ───────────────── UI ─────────────────
 def create_app():
