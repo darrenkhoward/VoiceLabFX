@@ -7,6 +7,15 @@ from __future__ import annotations
 import os, sys, json, glob, time, atexit, tempfile, hashlib, subprocess, shutil, random
 from typing import List, Tuple, Optional, Any, Dict
 
+# HuggingFace Hub for persistent preset saves
+try:
+    from huggingface_hub import HfApi
+    HF_HUB_AVAILABLE = True
+except ImportError:
+    HF_HUB_AVAILABLE = False
+
+HF_SPACE_ID = "dkh666/voicelabFX"  # Your HuggingFace Space
+
 import numpy as np
 import soundfile as sf
 import gradio as gr
@@ -55,8 +64,6 @@ BOJAN_PRESET_DEFAULTS: Dict[str, Any] = {
     "quality_tier": "standard",
     "custom_low_freq": 300.0,
     "custom_high_freq": 3400.0,
-    "custom_bitrate": 24.0,
-    "custom_sample_rate_factor": 1.0,
     "custom_compression": 0.0,
     "custom_noise": 0.0,
     "custom_dropout_mult": 1.0,
@@ -277,11 +284,8 @@ def _mono_sr(y: np.ndarray, sr: int, target: int = SR) -> np.ndarray:
     return y.astype(np.float32)
 
 def _save_wav_tmp(y: np.ndarray, sr: int = SR) -> str:
-    # Just save - fade-in is handled in process_audio
-    y = y.astype(np.float32)
     f = tempfile.NamedTemporaryFile(prefix="vlab_", delete=False, suffix=".wav", dir=TMP_DIR)
-    sf.write(f.name, y, sr)
-    return f.name
+    sf.write(f.name, y.astype(np.float32), sr); return f.name
 
 def normalize_peak(x: np.ndarray, peak: float = 0.97) -> np.ndarray:
     m=float(np.max(np.abs(x)) or 0.0);
@@ -569,8 +573,7 @@ def convolve_ir(x: np.ndarray, ir_path: Optional[str], mix_percent: float = 0.0)
     ir,sr=_load_audio(ir_path); ir=_mono_sr(ir,sr,SR)
     if len(ir)<8: return x
 
-    # Normalize IR and remove DC offset
-    ir = ir - np.mean(ir)  # Remove DC offset
+    # Normalize IR
     ir=ir/(np.max(np.abs(ir))+1e-9)
 
     # Convolve with mode="full" to get complete result, then trim to original length
@@ -580,16 +583,8 @@ def convolve_ir(x: np.ndarray, ir_path: Optional[str], mix_percent: float = 0.0)
     # Trim to original length (keep the beginning where direct sound + early reflections are)
     wet = wet_full[:len(x)]
 
-    # Remove DC offset from convolution result
-    wet = wet - np.mean(wet)
-
     # Crossfade: 0% = dry only, 100% = wet only
-    result = (x * (1.0 - mix) + wet * mix).astype(np.float32)
-
-    # Remove DC offset from final result
-    result = result - np.mean(result)
-
-    return result
+    return (x * (1.0 - mix) + wet * mix).astype(np.float32)
 
 def _bg_random_start(bed: np.ndarray, target_len: int) -> np.ndarray:
     """Randomize background start point for uniqueness, then tile/trim to target length."""
@@ -793,14 +788,14 @@ def apply_phone_quality_tier(y: np.ndarray, tier: str, custom_params: dict = Non
             "description": "Standard Cellular/PSTN"
         },
         "high": {
-            "bandwidth": (80, 14000),      # FaceTime/AAC-ELD - Full-HD Voice quality
+            "bandwidth": (20, 8000),       # HD Voice - wider for modern quality
             "sample_rate_factor": 1.0,     # NO downsampling to prevent distortion
-            "bitrate_sim": 64,             # High bitrate for AAC-ELD
+            "bitrate_sim": 32,             # Good bitrate
             "mu_law_intensity": 0.0,       # Disable μ-law to prevent distortion
             "noise_level": 0.0,            # No hidden noise - use RF slider
             "dropout_boost": 1.0,          # No multiplier - slider shows true value
             "garble_boost": 1.0,           # No multiplier - slider shows true value
-            "description": "FaceTime/HD VoIP (AAC-ELD)"
+            "description": "HD Voice/High-Quality VoIP"
         },
         "ultra_high": {
             "bandwidth": (20, SR/2),     # Near-source quality - full spectrum
@@ -814,15 +809,13 @@ def apply_phone_quality_tier(y: np.ndarray, tier: str, custom_params: dict = Non
         }
     }
 
-    # Start with tier defaults, then merge custom overrides
-    params = tiers.get(tier, tiers["standard"]).copy()
-    description = params["description"]
-
-    # Merge custom parameter overrides if provided
+    # Use custom parameters if provided, otherwise use tier defaults
     if custom_params:
-        params.update(custom_params)
-        if tier == "custom":
-            description = "Custom Quality"
+        params = custom_params
+        description = "Custom Quality"
+    else:
+        params = tiers.get(tier, tiers["standard"])
+        description = params["description"]
 
     # Apply bandwidth filtering
     low_freq, high_freq = params["bandwidth"]
@@ -1304,9 +1297,6 @@ def process_audio(
     if len(y)<int(0.05*SR): return None,"Input too short."
     if len(y)>30*60*SR: return None,"Input too long (>30m)."
 
-    # Remove DC offset from input to prevent clicks
-    y = y - np.mean(y)
-
     # 1) Source cleanup
     modern = quality_tier in ("high", "ultra_high")
     try:
@@ -1401,24 +1391,23 @@ def process_audio(
         y = (y * (0.707 / peak)).astype(np.float32)
 
     # 5) Comprehensive Phone Quality System
-    # Build custom parameter overrides from sliders (apply to ANY tier)
-    custom_params = {
-        "bandwidth": (float(custom_low_freq), float(custom_high_freq)),
-        "sample_rate_factor": 1.0,  # Keep full rate
-        "bitrate_sim": 32,  # Standard
-        "mu_law_intensity": float(custom_compression),
-        "noise_level": float(custom_noise),
-        "dropout_boost": float(custom_dropout_mult),
-        "garble_boost": float(custom_garble_mult)
-    }
-
-    # Apply quality tier with custom overrides
-    y, quality_description = apply_phone_quality_tier(y, quality_tier, custom_params)
-
-    if quality_tier == "custom":
-        codec_status = f"Custom Quality ({int(custom_low_freq)}-{int(custom_high_freq)}Hz)"
+    if quality_tier != "custom":
+        # Use predefined quality tier
+        y, quality_description = apply_phone_quality_tier(y, quality_tier)
+        codec_status = quality_description
     else:
-        codec_status = f"{quality_description} (adjusted: {int(custom_low_freq)}-{int(custom_high_freq)}Hz)"
+        # Use custom parameters
+        custom_params = {
+            "bandwidth": (float(custom_low_freq), float(custom_high_freq)),
+            "sample_rate_factor": 1.0,  # Keep full rate for custom
+            "bitrate_sim": 32,  # Standard for custom
+            "mu_law_intensity": float(custom_compression),
+            "noise_level": float(custom_noise),
+            "dropout_boost": float(custom_dropout_mult),
+            "garble_boost": float(custom_garble_mult)
+        }
+        y, quality_description = apply_phone_quality_tier(y, "custom", custom_params)
+        codec_status = f"Custom Quality ({int(custom_low_freq)}-{int(custom_high_freq)}Hz)"
 
     # Legacy processing (only for non-modern tiers)
     modern = quality_tier in ["high", "ultra_high"]
@@ -1544,29 +1533,13 @@ def process_audio(
         y = normalize_peak(y, 0.97)
         norm_note = ""
 
-    # 9) CLICK FIX: Trim first 50ms (potential click zone), then apply 100ms fade-in
-    # This guarantees we start from absolute digital silence
-    trim_samples = int(0.050 * SR)  # 50ms trim
-    fade_samples = int(0.100 * SR)  # 100ms fade
-
-    if len(y) > trim_samples + fade_samples:
-        # Remove first 50ms (where clicks typically occur)
-        y = y[trim_samples:]
-
-        # Remove DC offset
-        y = y - np.mean(y)
-
-        # Apply 100ms fade-in from absolute zero
-        fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32)
-        y[:fade_samples] *= fade_in
-
     # Build status details
     if quality_tier != "custom":
         _tier_map = {
             "good_landline": (300, 2400, 0.20),
             "bad_landline":  (300, 2400, 0.35),
             "cordless":      (300, 2400, 0.35),
-            "high":          (80, 14000, 0.00),
+            "high":          (20, 8000, 0.00),
             "ultra_high":    (20, int(SR/2), 0.00),
             "ultra_low":     (200, 1800, 0.00),
             "low":           (200, 4000, 0.00),
@@ -1590,14 +1563,116 @@ def process_audio(
     return _save_wav_tmp(y), status
 
 
+def _ui_preset_to_bojan(cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Map UI preset keys (from presets.json) to BOJAN config keys (PROCESS_AUDIO_PARAM_ORDER).
+    Uses a 'take' helper that tries multiple key names and returns the first match.
+    """
+    def take(*names, default=None):
+        for n in names:
+            if n in cfg:
+                return cfg[n]
+        return default
+
+    return {
+        "dereverb_amt": take("dereverb_amt", "dereverb", default=0.0),
+        "src_hpf": take("src_hpf", default=0.0),
+        "src_lpf": take("src_lpf", default=20000.0),
+        "leveler_amt": take("leveler_amt", default=0.0),
+        "wpe_strength": take("wpe_strength", default=0.0),
+        "cleanup_mix": take("cleanup_mix", default=1.0),
+        "room_ir_file": take("room_ir_file", default=None),
+        "room_ir_gain_db": take("room_ir_gain_db", "room_ir_gain", default=0.0),
+        "bg_file": take("bg_file", default=None),
+        "bg_ir_file": take("bg_ir_file", default=None),
+        "bg_ir_gain_db": take("bg_ir_gain_db", "bg_ir_gain", default=0.0),
+        "bg_gain_db": take("bg_gain_db", "bg_gain", default=-30.0),
+        "bg_hpf": take("bg_hpf", default=0.0),
+        "bg_lpf": take("bg_lpf", default=20000.0),
+        "bg_duck_db": take("bg_duck_db", "bg_duck", default=-12.0),
+        "quality_tier": take("quality_tier", default="high"),
+        "custom_low_freq": take("custom_low_freq", default=300),
+        "custom_high_freq": take("custom_high_freq", default=3400),
+        "custom_compression": take("custom_compression", default=0.3),
+        "custom_noise": take("custom_noise", default=0.03),
+        "custom_dropout_mult": take("custom_dropout_mult", default=1.0),
+        "custom_garble_mult": take("custom_garble_mult", default=1.0),
+        "bandwidth_mode": take("bandwidth_mode", "bandwidth", default="Wideband 80–7000"),
+        "opus_bitrate_kbps": take("opus_bitrate_kbps", "opus_br", default=24),
+        "post_mu_grit": take("post_mu_grit", "post_mu", default=0.0),
+        "plc_ms": take("plc_ms", default=20),
+        "dropout_prob": take("dropout_prob", default=0.0),
+        "dropout_depth_db": take("dropout_depth_db", "dropout_depth", default=-40.0),
+        "garble_prob": take("garble_prob", "garble_p", default=0.0),
+        "stutter_amt": take("stutter_amt", "stutter_a", default=0.0),
+        "jitter_intensity": take("jitter_intensity", "jitter_a", default=0.0),
+        "buffer_prob": take("buffer_prob", "buffer_p", default=0.0),
+        "reorder_prob": take("reorder_prob", "reorder_p", default=0.0),
+        "codec_type": take("codec_type", default="none"),
+        "codec_intensity": take("codec_intensity", default=0.0),
+        "mic_proximity": take("mic_proximity", default=0.5),
+        "mic_type": take("mic_type", default="handset"),
+        "mp3_amt": take("mp3_amt", "mp3_a", default=0.0),
+        "rf_amt": take("rf_amt", "rf_a", default=0.0),
+        "handset_ir_file": take("handset_ir_file", default=None),
+        "handset_ir_gain_db": take("handset_ir_gain_db", "handset_ir_gain", default=-6.0),
+        "traffic_files": take("traffic_files", default=None),
+        "traffic_ev_min": take("traffic_ev_min", "traf_ev", default=0),
+        "traffic_vol_db": take("traffic_vol_db", "traf_vol", default=-12.0),
+        "baby_files": take("baby_files", default=None),
+        "baby_ev_min": take("baby_ev_min", "baby_ev", default=0),
+        "baby_vol_db": take("baby_vol_db", "baby_vol", default=-12.0),
+        "dog_files": take("dog_files", default=None),
+        "dog_ev_min": take("dog_ev_min", "dog_ev", default=0),
+        "dog_vol_db": take("dog_vol_db", "dog_vol", default=-12.0),
+        "normalize_output": take("normalize_output", default=True),
+    }
+
+
 def process_bojan_preset(mic_file, preset_name: str, normalize_override: Optional[bool] = None):
-    """Run the simplified preset flow used by the basic Bojan UI."""
-    preset = BOJAN_PRESET_CONFIGS.get(preset_name)
+    """Run the simplified preset flow used by the basic Bojan UI.
+
+    Now loads from presets.json first, falls back to hardcoded BOJAN_PRESET_CONFIGS.
+    """
+    preset = None
+
+    # Try loading from presets.json first
+    try:
+        all_presets = load_presets()
+        presets_dict = all_presets.get("presets", {})
+
+        # Try exact match first
+        if preset_name in presets_dict:
+            preset_raw = presets_dict[preset_name]
+            # Convert Schema 2 to flat if needed
+            if "source" in preset_raw:
+                preset_raw = flatten_schema2_preset(preset_raw)
+            # Map UI keys to BOJAN keys
+            preset = _ui_preset_to_bojan(preset_raw)
+        else:
+            # Try matching without emoji prefix (e.g., "Street Caller" matches "🚦 Street Caller")
+            for k, v in presets_dict.items():
+                # Strip emoji and compare
+                k_clean = k.lstrip("🚦📶🛁🎉📞📱🎧🎯 ")
+                preset_name_clean = preset_name.lstrip("🚦📶🛁🎉📞📱🎧🎯 ")
+                if k_clean == preset_name_clean or k == preset_name_clean or k_clean == preset_name:
+                    preset_raw = v
+                    if "source" in preset_raw:
+                        preset_raw = flatten_schema2_preset(preset_raw)
+                    preset = _ui_preset_to_bojan(preset_raw)
+                    break
+    except Exception:
+        preset = None
+
+    # Fall back to hardcoded BOJAN_PRESET_CONFIGS
     if not preset:
-        return None, f"Unknown preset '{preset_name}'."
+        preset = BOJAN_PRESET_CONFIGS.get(preset_name)
+        if not preset:
+            return None, f"Unknown preset '{preset_name}'."
 
     cfg = dict(BOJAN_PRESET_DEFAULTS)
     cfg.update(preset)
+
     if normalize_override is not None:
         cfg["normalize_output"] = bool(normalize_override)
 
@@ -1846,98 +1921,28 @@ def load_presets() -> Dict[str, Any]:
     except Exception: return _blank()
 
 def save_presets(obj: Dict[str, Any]):
+    """Save presets locally AND push to HuggingFace repo for persistence."""
     try:
-        with open(PRESETS_PATH,"w") as f: json.dump(obj,f,indent=2)
-    except Exception: pass
-
-# ───────────────── API ENDPOINT ─────────────────
-def process_api(audio_input, preset_name: str = "Bathroom Caller"):
-    """
-    Simple API endpoint for external integration.
-
-    Args:
-        audio_input: Audio file (upload) or URL string
-        preset_name: Name of preset to apply (default: "Bathroom Caller")
-
-    Returns:
-        Processed audio file path
-    """
-    import requests
-
-    # Load presets
-    presets_data = load_presets()
-    preset = presets_data.get("presets", {}).get(preset_name)
-
-    if not preset:
-        return None, f"❌ Preset '{preset_name}' not found. Available: {', '.join(presets_data.get('presets', {}).keys())}"
-
-    # Handle audio input (URL or file upload)
-    try:
-        if isinstance(audio_input, str):
-            # It's a URL - download it
-            temp_input = os.path.join(TMP_DIR, f"api_input_{int(time.time()*1000)}.mp3")
-            response = requests.get(audio_input, timeout=30)
-            response.raise_for_status()
-            with open(temp_input, 'wb') as f:
-                f.write(response.content)
-            audio_path = temp_input
-        else:
-            # It's a file upload
-            audio_path = audio_input if isinstance(audio_input, str) else audio_input.name
+        with open(PRESETS_PATH, "w") as f:
+            json.dump(obj, f, indent=2)
     except Exception as e:
-        return None, f"❌ Failed to load audio: {str(e)}"
+        print(f"[save_presets] Local save failed: {e}")
+        return
 
-    # Flatten preset to get all parameters
-    if "source" in preset:
-        # Schema 2 (nested)
-        cfg = flatten_schema2_preset(preset)
-    else:
-        # Schema 1 (flat)
-        cfg = preset
-
-    # Extract parameters with defaults
-    def v(k, d): return cfg.get(k, d)
-
-    # Call process_audio with preset parameters
-    try:
-        output_path, status = process_audio(
-            audio_path,
-            # Source cleanup
-            v("dereverb", 1.0), v("src_hpf", 0), v("src_lpf", 20000), v("leveler_amt", 0.6),
-            v("wpe_strength", 0.0), v("cleanup_mix", 1.0),
-            # Room IR
-            v("room_ir_file", None), v("room_ir_gain", 0),
-            # Background
-            v("bg_file", None), v("bg_ir_file", None), v("bg_ir_gain", 0),
-            v("bg_gain", -20), v("bg_hpf", 0), v("bg_lpf", SR/2), v("bg_duck", -12),
-            # Quality tier
-            v("quality_tier", "standard"),
-            v("custom_low_freq", 300), v("custom_high_freq", 3400),
-            v("custom_compression", 0.3), v("custom_noise", 0.03),
-            v("custom_dropout_mult", 1.0), v("custom_garble_mult", 1.0),
-            # Legacy codec
-            v("bandwidth", "narrowband"), v("opus_br", 24), v("post_mu", 0.0),
-            # Network artifacts
-            v("plc_ms", 20), v("dropout_prob", 0.0), v("dropout_depth", -40),
-            v("garble_p", 0.0), v("stutter_a", 0.0), v("jitter_a", 0.0),
-            v("buffer_p", 0.0), v("reorder_p", 0.0),
-            v("codec_type", "none"), v("codec_intensity", 0.0),
-            v("mic_proximity", 0.0), v("mic_type", "handset"),
-            v("mp3_a", 0.0), v("rf_a", 0.0),
-            # Handset IR
-            v("handset_ir_file", None), v("handset_ir_gain", 0),
-            # SFX generators
-            v("traffic_files", []), v("traffic_ev_min", 0), v("traffic_vol_db", -10),
-            v("baby_files", []), v("baby_ev_min", 0), v("baby_vol_db", -15),
-            v("dog_files", []), v("dog_ev_min", 0), v("dog_vol_db", -12),
-            # Output
-            v("target_lufs", -18) is not None
-        )
-
-        return output_path, f"✅ Processed with preset '{preset_name}'"
-    except Exception as e:
-        return None, f"❌ Processing failed: {str(e)}"
-
+    # Push to HuggingFace repo so presets persist after Space restarts
+    if HF_HUB_AVAILABLE:
+        try:
+            api = HfApi()
+            api.upload_file(
+                path_or_fileobj=PRESETS_PATH,
+                path_in_repo="presets.json",
+                repo_id=HF_SPACE_ID,
+                repo_type="space",
+                commit_message="Update presets from UI"
+            )
+            print(f"[save_presets] Pushed presets.json to HuggingFace repo")
+        except Exception as e:
+            print(f"[save_presets] HuggingFace push failed (presets saved locally): {e}")
 
 # ───────────────── UI ─────────────────
 def create_app():
@@ -1950,10 +1955,7 @@ def create_app():
 
         with gr.Row():
             mic = gr.Audio(sources=["upload"], type="filepath", label="Input WAV/MP3/FLAC")
-            out = gr.Audio(type="filepath", label="Processed Output (Play or Download)")
-
-        with gr.Row():
-            download_file = gr.File(label="📥 Download Processed Audio", interactive=False)
+            out = gr.Audio(type="filepath", label="Processed Output")
 
         with gr.Row():
             preset_dd = gr.Dropdown(
@@ -1966,11 +1968,11 @@ def create_app():
             btn_reload = gr.Button("🔄 Reload presets.json")
 
         with gr.Tab("Source"):
-            dereverb = gr.Slider(0.0, 4.0, 1.0, step=0.01, label="Noise Reduction (Spectral Gate)")
+            dereverb = gr.Slider(0.0, 2.0, 1.0, step=0.01, label="Noise Reduction (Spectral Gate)")
             src_hpf = gr.Slider(0, 300, 0, step=10, label="Source HPF (Hz)")
             src_lpf = gr.Slider(2000, 20000, 20000, step=100, label="Source LPF (Hz)")
             leveler_amt = gr.Slider(0.0, 1.0, 0.6, step=0.01, label="Leveler Amount (one-knob)")
-            wpe_strength = gr.Slider(0.0, 2.0, 0.0, step=0.01, label="Dereverberation (WPE)", info="0=off, 2.0=very strong; fixed taps/delay inside")
+            wpe_strength = gr.Slider(0.0, 1.0, 0.0, step=0.01, label="Dereverberation (WPE)", info="0=off, 1=strong; fixed taps/delay inside")
             cleanup_mix = gr.Slider(0.0, 1.0, 1.0, step=0.05, label="Cleanup Mix", info="Blend of dereverbed voice (1) vs original tone (0)")
 
         with gr.Tab("Room IR (pre-codec)"):
@@ -2000,24 +2002,24 @@ def create_app():
 
             # Quality tier selector
             quality_tier = gr.Radio(
-                choices=["good_landline", "bad_landline", "cordless", "ultra_low", "low", "standard", "high", "ultra_high", "custom"],
+                choices=["standard", "high", "ultra_high", "custom"],
                 value="high",
                 label="Quality Tier",
-                info="All quality presets - adjust with sliders below"
+                info="Select quality level (only tiers you use) - sliders show true values"
             )
 
-            # Quality adjustment controls (always visible for fine-tuning)
-            with gr.Group(visible=True) as custom_controls:
-                gr.Markdown("**Quality Adjustments** (Fine-tune any tier)")
+            # Custom quality controls (shown when 'custom' is selected)
+            with gr.Group(visible=False) as custom_controls:
+                gr.Markdown("**Custom Quality Parameters**")
                 with gr.Row():
-                    custom_low_freq = gr.Slider(20, 1000, 300, step=10, label="Low Freq (Hz)", info="Bandwidth low cutoff")
-                    custom_high_freq = gr.Slider(1000, 20000, 3400, step=50, label="High Freq (Hz)", info="Bandwidth high cutoff")
+                    custom_low_freq = gr.Slider(20, 1000, 300, step=10, label="Low Freq (Hz)")
+                    custom_high_freq = gr.Slider(1000, 8000, 3400, step=50, label="High Freq (Hz)")
                 with gr.Row():
-                    custom_compression = gr.Slider(0.0, 1.0, 0.3, step=0.05, label="Compression Intensity", info="μ-law/codec artifacts")
-                    custom_noise = gr.Slider(0.0, 0.2, 0.03, step=0.005, label="Noise Level", info="Background hiss/static")
+                    custom_compression = gr.Slider(0.0, 1.0, 0.3, step=0.05, label="Compression Intensity")
+                    custom_noise = gr.Slider(0.0, 0.2, 0.03, step=0.005, label="Noise Level")
                 with gr.Row():
-                    custom_dropout_mult = gr.Slider(0.1, 3.0, 1.0, step=0.1, label="Dropout Multiplier", info="Network dropout scaling")
-                    custom_garble_mult = gr.Slider(0.1, 3.0, 1.0, step=0.1, label="Garble Multiplier", info="Digital artifact scaling")
+                    custom_dropout_mult = gr.Slider(0.1, 3.0, 1.0, step=0.1, label="Dropout Multiplier")
+                    custom_garble_mult = gr.Slider(0.1, 3.0, 1.0, step=0.1, label="Garble Multiplier")
 
             # Legacy controls (still available for fine-tuning)
             gr.Markdown("**Legacy Fine-Tuning Controls**")
@@ -2081,8 +2083,7 @@ def create_app():
                     "custom": {"dropout_boost": 1.0, "garble_boost": 1.0, "stutter_amt": 0.002, "noise_level": 0.001}
                 }
 
-                # Always show adjustment controls for all tiers
-                show_custom = True
+                show_custom = tier == "custom"
                 tier_params = tiers.get(tier, tiers["standard"])
 
                 # Show ACTUAL final values that will be applied (not just suggestions)
@@ -2141,13 +2142,8 @@ def create_app():
             api_name=False
         )
 
-        def process_with_download(*args):
-            """Wrapper to return both audio player and download file"""
-            audio_path, status_msg = process_editor_request(*args)
-            return audio_path, audio_path, status_msg
-
         run.click(
-            process_with_download,
+            process_editor_request,
             inputs=[
                 mic,
                 dereverb, src_hpf, src_lpf, leveler_amt,
@@ -2166,7 +2162,7 @@ def create_app():
                 dog_files, dog_ev, dog_vol,
                 normalize_output
             ],
-            outputs=[out, download_file, status]
+            outputs=[out, status]
         )
 
         # Presets (dict schema) — dropdown, save, reload
@@ -2300,136 +2296,10 @@ def create_app():
                                   traf_ev, traf_vol, baby_ev, baby_vol, dog_ev, dog_vol, normalize_output],
                          api_name=False)
 
-        # ───────────────── API TAB ─────────────────
-        with gr.Tab("🔌 API"):
-            gr.Markdown("""
-            ## Simple API for External Integration
 
-            Use this endpoint to process audio with presets programmatically.
-
-            **Endpoint:** `/process` (via Gradio API)
-
-            **Parameters:**
-            - `audio_input`: Audio file upload OR URL string (e.g., `https://example.com/audio.mp3`)
-            - `preset_name`: Preset name (default: "Bathroom Caller")
-
-            **Available Presets:**
-            - Classic Landline
-            - Modern Cellular
-            - Premium VoIP
-            - Street Caller
-            - Spotty Service
-            - Bathroom Caller
-            - Bathroom Party
-            - True Source
-
-            **Example (JavaScript):**
-            ```javascript
-            const response = await fetch('https://dkh666-voicelabfx.hf.space/call/process', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                data: [
-                  "https://example.com/audio.mp3",  // audio URL
-                  "Bathroom Caller"                  // preset name
-                ]
-              })
-            });
-            const result = await response.json();
-            const audioUrl = result.data[0];  // Processed audio file URL
-            ```
-            """)
-
-            api_audio_input = gr.Textbox(label="Audio URL or File", placeholder="https://static.drdavesultimateprep.com/tts/2025-10-31/ben-test-audio-250425-mp3-03-45-40-pm.mp3")
-            api_preset = gr.Dropdown(
-    choices=[
-        "Classic Landline",
-        "Modern Cellular",
-        "Premium VoIP",
-        "Street Caller",
-        "Spotty Service",
-        "Bathroom Caller",
-        "Bathroom Party",
-        "True Source",
-    ],
-    value="Bathroom Caller",
-    label="Preset",
-)
-
-            api_run = gr.Button("🚀 Process via API", variant="primary")
-            api_output = gr.Audio(label="Processed Audio")
-            api_status = gr.Textbox(label="Status", interactive=False)
-
-            api_run.click(
-                process_api,
-                inputs=[api_audio_input, api_preset],
-                outputs=[api_output, api_status],
-                api_name="process"  # This creates the /process endpoint
-            )
 
     return demo
 
-# ───────────────── REST API EXPOSED THROUGH GRADIO / FastAPI ─────────────────
-
-import os
-from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import FileResponse
-import gradio as gr
-
-# Build existing Gradio UI
-demo = create_app()
-
-# Create FastAPI backbone app
-api = FastAPI()
-
-
-@api.post("/api/process")
-async def api_process(request: Request):
-    """
-    Public REST API endpoint (no Gradio queue).
-    Expects JSON: {"audio_url": "...", "preset": "Bathroom Caller"}
-    Returns: processed MP3 file.
-    """
-    data = await request.json()
-    audio_url = data.get("audio_url")
-    preset_name = data.get("preset", "Bathroom Caller")
-
-    if not audio_url:
-        raise HTTPException(status_code=400, detail="Missing audio_url")
-
-    # Reuse existing processing helper
-    result_audio, status = process_api(audio_url, preset_name)
-
-    if result_audio is None:
-        raise HTTPException(status_code=400, detail=status)
-
-    from pydub import AudioSegment
-    import tempfile
-
-    with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp_mp3:
-        AudioSegment.from_wav(result_audio).export(tmp_mp3.name, format="mp3")
-
-    return FileResponse(
-        tmp_mp3.name,
-        media_type="audio/mpeg",
-        filename="processed.mp3",
-    )
-
-
-
-
-
-# Mount Gradio UI at root "/" on the same ASGI app
-app = gr.mount_gradio_app(api, demo, path="/")
-
-
-# Optional local dev entrypoint (ignored by Hugging Face)
-if __name__ == "__main__":
-    import uvicorn
-    port = int(os.getenv("PORT", "7860"))
-    uvicorn.run(app, host="0.0.0.0", port=port)
-
-
-    # Start Gradio UI
+if __name__=="__main__":
     app = create_app()
     app.queue(default_concurrency_limit=4).launch(server_name="0.0.0.0", server_port=7860)
