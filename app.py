@@ -634,29 +634,30 @@ def leveler(x: np.ndarray, amount: float) -> np.ndarray:
     a=float(np.clip(amount,0.0,1.0))
     if a<=0: return x
 
-    # Add 100ms of padding at start to let envelope settle, then remove after
-    pad_samples = int(0.1 * SR)
-    # Use the first sample value repeated (avoids discontinuity)
-    pad = np.full(pad_samples, x[0] if len(x) > 0 else 0.0, dtype=np.float32)
-    x_padded = np.concatenate([pad, x])
-
+    # MUCH slower attack to prevent thump (50-100ms instead of 4-10ms)
     target_rms_db = -28.0 + 12.0*a
-    atk_ms = 10.0 - 6.0*a; rel_ms = 320.0 - 200.0*a
+    atk_ms = 100.0 - 50.0*a  # 50-100ms attack (was 4-10ms)
+    rel_ms = 400.0 - 200.0*a  # 200-400ms release
     atk=max(1,int(SR*atk_ms/1000.0)); rel=max(1,int(SR*rel_ms/1000.0))
-    env=np.zeros_like(x_padded,dtype=np.float32)
-    ax=np.abs(x_padded)+1e-9
-    # Initialize envelope to RMS of first 100ms to avoid startup transient
-    init_samples = min(len(ax), int(0.1 * SR))
-    g = float(np.sqrt(np.mean(ax[:init_samples]**2))) if init_samples > 0 else ax[0]
+
+    env=np.zeros_like(x,dtype=np.float32)
+    ax=np.abs(x)+1e-9
+
+    # Initialize envelope to RMS of first 200ms
+    init_samples = min(len(ax), int(0.2 * SR))
+    g = float(np.sqrt(np.mean(ax[:init_samples]**2))) if init_samples > 0 else 0.01
+
     for i,v in enumerate(ax):
         g = (1-1/atk)*g + (1/atk)*v if v>g else (1-1/rel)*g + (1/rel)*v
         env[i]=g
-    tgt=10**(target_rms_db/20.0); y=x_padded*(tgt/(env+1e-9))
-    t=0.92 - 0.25*a
-    y_out = (np.tanh(y/t)*t).astype(np.float32)
 
-    # Remove the padding
-    return y_out[pad_samples:]
+    tgt=10**(target_rms_db/20.0)
+    y=x*(tgt/(env+1e-9))
+
+    # Gentle soft clip instead of aggressive tanh
+    y = np.clip(y, -1.5, 1.5)  # Simple clip, no saturation pump
+
+    return y.astype(np.float32)
 
 # ───────────────── Opus round-trip ─────────────────
 def opus_round_trip(in_wav_path: str, bitrate_kbps: float = 12.0, samplerate: int = SR) -> Optional[str]:
@@ -1311,11 +1312,6 @@ def process_audio(
     if len(y)<int(0.05*SR): return None,"Input too short."
     if len(y)>30*60*SR: return None,"Input too long (>30m)."
 
-    # LOOKAHEAD: Pad 200ms of silence at start so compressor/leveler can settle
-    # This will be trimmed off at the very end
-    lookahead_samples = int(0.200 * SR)
-    y = np.concatenate([np.zeros(lookahead_samples, dtype=np.float32), y])
-
     # 1) Source cleanup
     modern = quality_tier in ("high", "ultra_high")
     try:
@@ -1569,9 +1565,6 @@ def process_audio(
         y[-fade_samples:] *= fade_out
     # Guarantee first few samples are zero (kills any residual click)
     y[:int(0.002 * SR)] = 0.0
-
-    # TRIM the lookahead padding we added at the start
-    y = y[lookahead_samples:]
 
     # Build status details
     if quality_tier != "custom":
