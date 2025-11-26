@@ -1,4 +1,4 @@
-# VoiceLab FX — Editor (Full, Purple UI)
+# VoiceLab FX — Editor (Full, Purple UI) v2
 # Updates: micro Robotization (max 0.01, subtle), Stronger Dereverb (2-stage spectral gate)
 # Chain: Mic → (Dereverb/EQ/Leveler) → Room IR → Events → Background (+BG-IR, HPF/LPF, duck)
 #        → Bandwidth → Opus → Network Artifacts (OLD garble/stutter/dropouts) → Handset IR → Normalize
