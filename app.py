@@ -633,20 +633,30 @@ def stream_background(y: np.ndarray,
 def leveler(x: np.ndarray, amount: float) -> np.ndarray:
     a=float(np.clip(amount,0.0,1.0))
     if a<=0: return x
+
+    # Add 100ms of padding at start to let envelope settle, then remove after
+    pad_samples = int(0.1 * SR)
+    # Use the first sample value repeated (avoids discontinuity)
+    pad = np.full(pad_samples, x[0] if len(x) > 0 else 0.0, dtype=np.float32)
+    x_padded = np.concatenate([pad, x])
+
     target_rms_db = -28.0 + 12.0*a
     atk_ms = 10.0 - 6.0*a; rel_ms = 320.0 - 200.0*a
     atk=max(1,int(SR*atk_ms/1000.0)); rel=max(1,int(SR*rel_ms/1000.0))
-    env=np.zeros_like(x,dtype=np.float32)
-    ax=np.abs(x)+1e-9
-    # Initialize envelope to RMS of first 50ms to avoid startup transient
-    init_samples = min(len(ax), int(0.05 * SR))
+    env=np.zeros_like(x_padded,dtype=np.float32)
+    ax=np.abs(x_padded)+1e-9
+    # Initialize envelope to RMS of first 100ms to avoid startup transient
+    init_samples = min(len(ax), int(0.1 * SR))
     g = float(np.sqrt(np.mean(ax[:init_samples]**2))) if init_samples > 0 else ax[0]
     for i,v in enumerate(ax):
         g = (1-1/atk)*g + (1/atk)*v if v>g else (1-1/rel)*g + (1/rel)*v
         env[i]=g
-    tgt=10**(target_rms_db/20.0); y=x*(tgt/(env+1e-9))
+    tgt=10**(target_rms_db/20.0); y=x_padded*(tgt/(env+1e-9))
     t=0.92 - 0.25*a
-    return (np.tanh(y/t)*t).astype(np.float32)
+    y_out = (np.tanh(y/t)*t).astype(np.float32)
+
+    # Remove the padding
+    return y_out[pad_samples:]
 
 # ───────────────── Opus round-trip ─────────────────
 def opus_round_trip(in_wav_path: str, bitrate_kbps: float = 12.0, samplerate: int = SR) -> Optional[str]:
@@ -1354,6 +1364,12 @@ def process_audio(
 
     y = hpf_lpf(y, float(src_hpf), float(src_lpf), zero_phase=True)  # zero_phase avoids startup click
 
+    # Pre-processing fade to kill any transients from dereverb/cleanup
+    pre_fade_ms = 30
+    pre_fade_samples = int(pre_fade_ms * SR / 1000)
+    if len(y) > pre_fade_samples:
+        y[:pre_fade_samples] *= np.linspace(0, 1, pre_fade_samples, dtype=np.float32) ** 2
+
     if leveler_amt > 0.0:
         y = leveler(y, float(leveler_amt))
 
@@ -1538,14 +1554,16 @@ def process_audio(
         y = normalize_peak(y, 0.97)
         norm_note = ""
 
-    # 9) Anti-click: remove DC offset + longer fade-in/fade-out (50ms each)
+    # 9) Anti-click: remove DC offset + fade-in/fade-out (100ms each)
     y = y - np.mean(y)  # Remove DC offset
-    fade_samples = int(0.050 * SR)  # 50ms fade (longer to kill filter transients)
+    fade_samples = int(0.100 * SR)  # 100ms fade - long enough to kill any transient
     if len(y) > fade_samples * 2:
-        fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32) ** 2  # Quadratic for smoother start
+        fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32) ** 3  # Cubic for even smoother start
         fade_out = np.linspace(1, 0, fade_samples, dtype=np.float32) ** 2
         y[:fade_samples] *= fade_in
         y[-fade_samples:] *= fade_out
+    # Guarantee first few samples are zero (kills any residual click)
+    y[:int(0.002 * SR)] = 0.0
 
     # Build status details
     if quality_tier != "custom":
