@@ -1533,6 +1533,14 @@ def process_audio(
         y = normalize_peak(y, 0.97)
         norm_note = ""
 
+    # 9) Anti-click fade-in/fade-out (10ms each)
+    fade_samples = int(0.010 * SR)  # 10ms fade
+    if len(y) > fade_samples * 2:
+        fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32)
+        fade_out = np.linspace(1, 0, fade_samples, dtype=np.float32)
+        y[:fade_samples] *= fade_in
+        y[-fade_samples:] *= fade_out
+
     # Build status details
     if quality_tier != "custom":
         _tier_map = {
@@ -1965,6 +1973,7 @@ def create_app():
             )
             preset_name = gr.Textbox(label="Save as… (name)")
             btn_save = gr.Button("💾 Save/Overwrite Preset", variant="primary")
+            btn_delete = gr.Button("🗑️ Delete Preset", variant="stop")
             btn_reload = gr.Button("🔄 Reload presets.json")
 
         with gr.Tab("Source"):
@@ -2216,6 +2225,20 @@ def create_app():
                              value=(sorted(p["presets"].keys())[0] if p["presets"] else "Default"))
             return p, dd, "Presets reloaded."
         btn_reload.click(on_reload, outputs=[prs_state, preset_dd, status], api_name=False)
+
+        def on_delete(pstate, name):
+            name = (name or "").strip()
+            if not name:
+                return pstate, gr.update(), "No preset selected."
+            p = dict(pstate)
+            if name in p.get("presets", {}):
+                del p["presets"][name]
+                save_presets(p)
+                remaining = sorted(p["presets"].keys()) or ["Default"]
+                dd = gr.Dropdown(choices=remaining, value=remaining[0] if remaining else "Default")
+                return p, dd, f"Deleted '{name}'."
+            return pstate, gr.update(), f"Preset '{name}' not found."
+        btn_delete.click(on_delete, inputs=[prs_state, preset_dd], outputs=[prs_state, preset_dd, status], api_name=False)
 
         def on_choose(pstate, name):
             preset_raw = pstate["presets"].get(name, {})
