@@ -634,28 +634,38 @@ def leveler(x: np.ndarray, amount: float) -> np.ndarray:
     a=float(np.clip(amount,0.0,1.0))
     if a<=0: return x
 
-    # MUCH slower attack to prevent thump (50-100ms instead of 4-10ms)
+    # Use lookahead to prevent transients: run envelope detection backwards first
     target_rms_db = -28.0 + 12.0*a
-    atk_ms = 100.0 - 50.0*a  # 50-100ms attack (was 4-10ms)
-    rel_ms = 400.0 - 200.0*a  # 200-400ms release
+    atk_ms = 30.0 - 20.0*a  # 10-30ms attack
+    rel_ms = 300.0 - 150.0*a  # 150-300ms release
     atk=max(1,int(SR*atk_ms/1000.0)); rel=max(1,int(SR*rel_ms/1000.0))
 
-    env=np.zeros_like(x,dtype=np.float32)
     ax=np.abs(x)+1e-9
 
-    # Initialize envelope to RMS of first 200ms
-    init_samples = min(len(ax), int(0.2 * SR))
-    g = float(np.sqrt(np.mean(ax[:init_samples]**2))) if init_samples > 0 else 0.01
-
-    for i,v in enumerate(ax):
+    # LOOKAHEAD: run envelope follower BACKWARDS first
+    # This makes the envelope "anticipate" upcoming peaks
+    env_rev = np.zeros(len(ax), dtype=np.float32)
+    g = float(np.mean(ax))  # Start at average level
+    for i in range(len(ax)-1, -1, -1):
+        v = ax[i]
         g = (1-1/atk)*g + (1/atk)*v if v>g else (1-1/rel)*g + (1/rel)*v
-        env[i]=g
+        env_rev[i] = g
+
+    # Now run forwards and take MAX of forward and reverse envelopes
+    env_fwd = np.zeros(len(ax), dtype=np.float32)
+    g = env_rev[0]  # Start at the lookahead envelope value
+    for i, v in enumerate(ax):
+        g = (1-1/atk)*g + (1/atk)*v if v>g else (1-1/rel)*g + (1/rel)*v
+        env_fwd[i] = g
+
+    # Use the maximum of both envelopes - this prevents gain from ever being too high
+    env = np.maximum(env_fwd, env_rev)
 
     tgt=10**(target_rms_db/20.0)
     y=x*(tgt/(env+1e-9))
 
-    # Gentle soft clip instead of aggressive tanh
-    y = np.clip(y, -1.5, 1.5)  # Simple clip, no saturation pump
+    # Gentle soft clip
+    y = np.clip(y, -1.5, 1.5)
 
     return y.astype(np.float32)
 
