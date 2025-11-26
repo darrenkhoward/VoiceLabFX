@@ -1311,6 +1311,11 @@ def process_audio(
     if len(y)<int(0.05*SR): return None,"Input too short."
     if len(y)>30*60*SR: return None,"Input too long (>30m)."
 
+    # LOOKAHEAD: Pad 200ms of silence at start so compressor/leveler can settle
+    # This will be trimmed off at the very end
+    lookahead_samples = int(0.200 * SR)
+    y = np.concatenate([np.zeros(lookahead_samples, dtype=np.float32), y])
+
     # 1) Source cleanup
     modern = quality_tier in ("high", "ultra_high")
     try:
@@ -1564,6 +1569,9 @@ def process_audio(
         y[-fade_samples:] *= fade_out
     # Guarantee first few samples are zero (kills any residual click)
     y[:int(0.002 * SR)] = 0.0
+
+    # TRIM the lookahead padding we added at the start
+    y = y[lookahead_samples:]
 
     # Build status details
     if quality_tier != "custom":
