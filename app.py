@@ -1983,46 +1983,13 @@ def load_presets() -> Dict[str, Any]:
     except Exception: return _blank()
 
 def save_presets(obj: Dict[str, Any]):
-    """Save presets to persistent storage AND push to HF repo for permanent persistence."""
-    # Save locally first (immediate)
+    """Save presets locally only. No HF push (that triggers rebuilds)."""
     try:
         with open(PRESETS_PATH, "w") as f:
             json.dump(obj, f, indent=2)
         print(f"[save_presets] Saved to {PRESETS_PATH}")
     except Exception as e:
-        print(f"[save_presets] Local save failed: {e}")
-
-    # Also save to repo root as backup
-    try:
-        with open("presets.json", "w") as f:
-            json.dump(obj, f, indent=2)
-    except Exception:
-        pass
-
-    # Push to HuggingFace in background (async-ish, non-blocking)
-    # This ensures presets survive full rebuilds
-    if HF_HUB_AVAILABLE:
-        try:
-            import threading
-            def push_async():
-                try:
-                    api = HfApi()
-                    # Use upload_file with create_pr=False to minimize rebuild time
-                    api.upload_file(
-                        path_or_fileobj=PRESETS_PATH if os.path.exists(PRESETS_PATH) else "presets.json",
-                        path_in_repo="presets.json",
-                        repo_id=HF_SPACE_ID,
-                        repo_type="space",
-                        commit_message="Auto-save presets"
-                    )
-                    print("[save_presets] Pushed to HuggingFace")
-                except Exception as e:
-                    print(f"[save_presets] HF push failed: {e}")
-            # Run in background thread so UI doesn't block
-            t = threading.Thread(target=push_async, daemon=True)
-            t.start()
-        except Exception as e:
-            print(f"[save_presets] Threading failed: {e}")
+        print(f"[save_presets] Save failed: {e}")
 
 # ───────────────── UI ─────────────────
 def create_app():
