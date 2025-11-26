@@ -24,7 +24,9 @@ from scipy.signal import resample_poly, butter, sosfilt, sosfiltfilt, fftconvolv
 
 SR = 48000
 TMP_DIR = os.environ.get("VLAB_TMPDIR", tempfile.gettempdir())
-PRESETS_PATH = "presets.json"
+# Use HuggingFace persistent storage (/data) if available, otherwise local
+PERSISTENT_DIR = "/data" if os.path.exists("/data") else "."
+PRESETS_PATH = os.path.join(PERSISTENT_DIR, "presets.json")
 
 # ───────────────── preset helpers ─────────────────
 PROCESS_AUDIO_PARAM_ORDER = [
@@ -1981,28 +1983,46 @@ def load_presets() -> Dict[str, Any]:
     except Exception: return _blank()
 
 def save_presets(obj: Dict[str, Any]):
-    """Save presets locally AND push to HuggingFace repo for persistence."""
+    """Save presets to persistent storage AND push to HF repo for permanent persistence."""
+    # Save locally first (immediate)
     try:
         with open(PRESETS_PATH, "w") as f:
             json.dump(obj, f, indent=2)
+        print(f"[save_presets] Saved to {PRESETS_PATH}")
     except Exception as e:
         print(f"[save_presets] Local save failed: {e}")
-        return
 
-    # Push to HuggingFace repo so presets persist after Space restarts
+    # Also save to repo root as backup
+    try:
+        with open("presets.json", "w") as f:
+            json.dump(obj, f, indent=2)
+    except Exception:
+        pass
+
+    # Push to HuggingFace in background (async-ish, non-blocking)
+    # This ensures presets survive full rebuilds
     if HF_HUB_AVAILABLE:
         try:
-            api = HfApi()
-            api.upload_file(
-                path_or_fileobj=PRESETS_PATH,
-                path_in_repo="presets.json",
-                repo_id=HF_SPACE_ID,
-                repo_type="space",
-                commit_message="Update presets from UI"
-            )
-            print(f"[save_presets] Pushed presets.json to HuggingFace repo")
+            import threading
+            def push_async():
+                try:
+                    api = HfApi()
+                    # Use upload_file with create_pr=False to minimize rebuild time
+                    api.upload_file(
+                        path_or_fileobj=PRESETS_PATH if os.path.exists(PRESETS_PATH) else "presets.json",
+                        path_in_repo="presets.json",
+                        repo_id=HF_SPACE_ID,
+                        repo_type="space",
+                        commit_message="Auto-save presets"
+                    )
+                    print("[save_presets] Pushed to HuggingFace")
+                except Exception as e:
+                    print(f"[save_presets] HF push failed: {e}")
+            # Run in background thread so UI doesn't block
+            t = threading.Thread(target=push_async, daemon=True)
+            t.start()
         except Exception as e:
-            print(f"[save_presets] HuggingFace push failed (presets saved locally): {e}")
+            print(f"[save_presets] Threading failed: {e}")
 
 # ───────────────── UI ─────────────────
 def create_app():
@@ -2024,9 +2044,9 @@ def create_app():
                 label="Preset"
             )
             preset_name = gr.Textbox(label="Save as… (name)")
-            btn_save = gr.Button("💾 Save/Overwrite Preset", variant="primary")
-            btn_delete = gr.Button("🗑️ Delete Preset", variant="stop")
-            btn_reload = gr.Button("🔄 Reload presets.json")
+            btn_save = gr.Button("💾 Save Preset", variant="primary")
+            btn_delete = gr.Button("🗑️ Delete", variant="stop")
+            btn_reload = gr.Button("🔄 Reload")
 
         with gr.Tab("Source"):
             dereverb = gr.Slider(0.0, 2.0, 1.0, step=0.01, label="Noise Reduction (Spectral Gate)")
