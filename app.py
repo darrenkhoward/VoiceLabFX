@@ -636,7 +636,11 @@ def leveler(x: np.ndarray, amount: float) -> np.ndarray:
     target_rms_db = -28.0 + 12.0*a
     atk_ms = 10.0 - 6.0*a; rel_ms = 320.0 - 200.0*a
     atk=max(1,int(SR*atk_ms/1000.0)); rel=max(1,int(SR*rel_ms/1000.0))
-    env=np.zeros_like(x,dtype=np.float32); g=0.0; ax=np.abs(x)+1e-9
+    env=np.zeros_like(x,dtype=np.float32)
+    ax=np.abs(x)+1e-9
+    # Initialize envelope to RMS of first 50ms to avoid startup transient
+    init_samples = min(len(ax), int(0.05 * SR))
+    g = float(np.sqrt(np.mean(ax[:init_samples]**2))) if init_samples > 0 else ax[0]
     for i,v in enumerate(ax):
         g = (1-1/atk)*g + (1/atk)*v if v>g else (1-1/rel)*g + (1/rel)*v
         env[i]=g
@@ -788,7 +792,7 @@ def apply_phone_quality_tier(y: np.ndarray, tier: str, custom_params: dict = Non
             "description": "Standard Cellular/PSTN"
         },
         "high": {
-            "bandwidth": (20, 8000),       # HD Voice - wider for modern quality
+            "bandwidth": (20, 16000),      # HD Voice - full wideband (20Hz-16kHz)
             "sample_rate_factor": 1.0,     # NO downsampling to prevent distortion
             "bitrate_sim": 32,             # Good bitrate
             "mu_law_intensity": 0.0,       # Disable μ-law to prevent distortion
@@ -798,7 +802,7 @@ def apply_phone_quality_tier(y: np.ndarray, tier: str, custom_params: dict = Non
             "description": "HD Voice/High-Quality VoIP"
         },
         "ultra_high": {
-            "bandwidth": (20, SR/2),     # Near-source quality - full spectrum
+            "bandwidth": (20, SR/2),     # Near-source quality - full spectrum (20Hz-24kHz)
             "sample_rate_factor": 1.0,     # Full 48kHz - no downsampling
             "bitrate_sim": 128,            # Very high bitrate
             "mu_law_intensity": 0.0,       # No compression artifacts
@@ -812,10 +816,10 @@ def apply_phone_quality_tier(y: np.ndarray, tier: str, custom_params: dict = Non
     # Use custom parameters if provided, otherwise use tier defaults
     if custom_params:
         params = custom_params
-        description = "Custom Quality"
+        description = params.get("description", "Custom Quality")
     else:
         params = tiers.get(tier, tiers["standard"])
-        description = params["description"]
+        description = params.get("description", "Unknown")
 
     # Apply bandwidth filtering
     low_freq, high_freq = params["bandwidth"]
@@ -1348,7 +1352,7 @@ def process_audio(
     else:
         y = y_base
 
-    y = hpf_lpf(y, float(src_hpf), float(src_lpf))
+    y = hpf_lpf(y, float(src_hpf), float(src_lpf), zero_phase=True)  # zero_phase avoids startup click
 
     if leveler_amt > 0.0:
         y = leveler(y, float(leveler_amt))
@@ -1404,7 +1408,8 @@ def process_audio(
             "mu_law_intensity": float(custom_compression),
             "noise_level": float(custom_noise),
             "dropout_boost": float(custom_dropout_mult),
-            "garble_boost": float(custom_garble_mult)
+            "garble_boost": float(custom_garble_mult),
+            "description": f"Custom ({int(custom_low_freq)}-{int(custom_high_freq)}Hz)"
         }
         y, quality_description = apply_phone_quality_tier(y, "custom", custom_params)
         codec_status = f"Custom Quality ({int(custom_low_freq)}-{int(custom_high_freq)}Hz)"
@@ -1548,7 +1553,7 @@ def process_audio(
             "good_landline": (300, 2400, 0.20),
             "bad_landline":  (300, 2400, 0.35),
             "cordless":      (300, 2400, 0.35),
-            "high":          (20, 8000, 0.00),
+            "high":          (20, 16000, 0.00),
             "ultra_high":    (20, int(SR/2), 0.00),
             "ultra_low":     (200, 1800, 0.00),
             "low":           (200, 4000, 0.00),
@@ -2012,10 +2017,10 @@ def create_app():
 
             # Quality tier selector
             quality_tier = gr.Radio(
-                choices=["standard", "high", "ultra_high", "custom"],
+                choices=["good_landline", "bad_landline", "cordless", "ultra_low", "low", "standard", "high", "ultra_high", "custom"],
                 value="high",
                 label="Quality Tier",
-                info="Select quality level (only tiers you use) - sliders show true values"
+                info="Select quality level - sliders show true values"
             )
 
             # Custom quality controls (shown when 'custom' is selected)
