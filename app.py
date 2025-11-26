@@ -1973,19 +1973,19 @@ def load_presets() -> Dict[str, Any]:
     # Try loading from HF dataset first (persistent across rebuilds)
     if HF_HUB_AVAILABLE:
         try:
-            hf_path = hf_hub_download(repo_id=HF_DATASET_ID, filename="presets.json", repo_type="dataset")
+            hf_path = hf_hub_download(
+                repo_id=HF_DATASET_ID,
+                filename="presets.json",
+                repo_type="dataset",
+                force_download=True  # Always get fresh copy
+            )
             with open(hf_path, "r") as f:
                 j = json.load(f)
-            if isinstance(j, dict) and "presets" in j:
-                # Also save locally so we don't re-download every time
-                try:
-                    with open(PRESETS_PATH, "w") as f:
-                        json.dump(j, f, indent=2)
-                except: pass
-                print(f"[load_presets] Loaded from HF dataset")
+            if isinstance(j, dict) and "presets" in j and len(j["presets"]) > 0:
+                print(f"[load_presets] Loaded {len(j['presets'])} presets from HF dataset")
                 return j
         except Exception as e:
-            print(f"[load_presets] HF dataset not found, using local: {e}")
+            print(f"[load_presets] HF dataset load failed: {e}")
 
     # Fall back to local file
     try:
