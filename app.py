@@ -1322,6 +1322,23 @@ def process_audio(
     if len(y)<int(0.05*SR): return None,"Input too short."
     if len(y)>30*60*SR: return None,"Input too long (>30m)."
 
+    # === INPUT SANITIZATION (handles noisy/clicky radio station files) ===
+    # 1. Remove DC offset from input
+    y = y - np.mean(y)
+    # 2. Soft-limit any transient spikes in input (radio files may have clicks/pops)
+    input_peak = np.max(np.abs(y)) + 1e-9
+    if input_peak > 1.0:
+        y = y / input_peak  # Normalize first
+    y = np.tanh(y * 2.0) / np.tanh(2.0)  # Gentle soft-clip to tame spikes
+    # 3. Fade in first 20ms to kill any leading click/pop
+    input_fade = int(0.020 * SR)  # 20ms
+    if len(y) > input_fade:
+        y[:input_fade] *= np.linspace(0, 1, input_fade, dtype=np.float32)
+    # 4. Fade out last 10ms to prevent trailing artifacts
+    output_fade = int(0.010 * SR)  # 10ms
+    if len(y) > output_fade:
+        y[-output_fade:] *= np.linspace(1, 0, output_fade, dtype=np.float32)
+
     # 1) Source cleanup
     modern = quality_tier in ("high", "ultra_high")
     try:
