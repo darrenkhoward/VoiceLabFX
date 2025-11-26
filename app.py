@@ -1533,11 +1533,12 @@ def process_audio(
         y = normalize_peak(y, 0.97)
         norm_note = ""
 
-    # 9) Anti-click fade-in/fade-out (10ms each)
-    fade_samples = int(0.010 * SR)  # 10ms fade
+    # 9) Anti-click: remove DC offset + longer fade-in/fade-out (50ms each)
+    y = y - np.mean(y)  # Remove DC offset
+    fade_samples = int(0.050 * SR)  # 50ms fade (longer to kill filter transients)
     if len(y) > fade_samples * 2:
-        fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32)
-        fade_out = np.linspace(1, 0, fade_samples, dtype=np.float32)
+        fade_in = np.linspace(0, 1, fade_samples, dtype=np.float32) ** 2  # Quadratic for smoother start
+        fade_out = np.linspace(1, 0, fade_samples, dtype=np.float32) ** 2
         y[:fade_samples] *= fade_in
         y[-fade_samples:] *= fade_out
 
@@ -2319,7 +2320,17 @@ def create_app():
                                   traf_ev, traf_vol, baby_ev, baby_vol, dog_ev, dog_vol, normalize_output],
                          api_name=False)
 
-
+        # Load first preset values on page load
+        demo.load(on_choose, inputs=[prs_state, preset_dd],
+                  outputs=[dereverb, src_hpf, src_lpf, leveler_amt, wpe_strength, cleanup_mix,
+                           room_ir_path, room_ir_gain,
+                           bg_file_path, bg_ir_path, bg_ir_gain, bg_gain, bg_hpf, bg_lpf, bg_duck,
+                           quality_tier, custom_low_freq, custom_high_freq, custom_compression, custom_noise, custom_dropout_mult, custom_garble_mult,
+                           bandwidth, opus_br, post_mu,
+                           plc_ms, dropout_prob, dropout_depth,
+                           garble_p, stutter_a, jitter_a, buffer_p, reorder_p, codec_type, codec_intensity, mic_proximity, mic_type, mp3_a, rf_a,
+                           handset_ir_path, handset_ir_gain,
+                           traf_ev, traf_vol, baby_ev, baby_vol, dog_ev, dog_vol, normalize_output])
 
     return demo
 
