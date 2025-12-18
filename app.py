@@ -2419,7 +2419,7 @@ if __name__=="__main__":
         audio_url: str
         preset: str
 
-    @app.app.post("/api/process")
+    @app.app.post("/rest/process")
     async def api_process(req: ProcessRequest):
         """REST API endpoint: accepts audio_url + preset, returns processed WAV file."""
         try:
