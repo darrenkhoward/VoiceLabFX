@@ -2405,114 +2405,117 @@ def create_app():
 
     return demo
 
+# === Create app and register REST API endpoint ===
+from fastapi import HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+import requests
+import tempfile
+
+class ProcessRequest(BaseModel):
+    audio_url: str
+    preset: str
+
+app = create_app()
+
+@app.app.post("/rest/process")
+async def api_process(req: ProcessRequest):
+    """REST API endpoint: accepts audio_url + preset, returns processed MP3 file."""
+    try:
+        # Load presets
+        presets_data = load_presets()
+        presets = presets_data.get("presets", {})
+
+        if req.preset not in presets:
+            raise HTTPException(status_code=400, detail=f"Unknown preset: {req.preset}. Available: {list(presets.keys())}")
+
+        preset = presets[req.preset]
+
+        # Download audio from URL
+        resp = requests.get(req.audio_url, timeout=30)
+        if resp.status_code != 200:
+            raise HTTPException(status_code=400, detail=f"Failed to download audio from {req.audio_url}")
+
+        # Save to temp file
+        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
+            f.write(resp.content)
+            input_path = f.name
+
+        # Get preset values with defaults
+        p = preset
+        result = process_audio(
+            mic_file=input_path,
+            dereverb_amt=p.get("dereverb", 0.5),
+            src_hpf=p.get("src_hpf", 80),
+            src_lpf=p.get("src_lpf", 16000),
+            leveler_amt=p.get("leveler_amt", 0.5),
+            wpe_strength=p.get("wpe_strength", 0.0),
+            cleanup_mix=p.get("cleanup_mix", 1.0),
+            room_ir_file=p.get("room_ir_file"),
+            room_ir_gain_db=p.get("room_ir_gain_db", 0),
+            bg_file=p.get("bg_file"),
+            bg_ir_file=p.get("bg_ir_file"),
+            bg_ir_gain_db=p.get("bg_ir_gain_db", 0),
+            bg_gain_db=p.get("bg_gain_db", -20),
+            bg_hpf=p.get("bg_hpf", 100),
+            bg_lpf=p.get("bg_lpf", 2000),
+            bg_duck_db=p.get("bg_duck_db", -12),
+            quality_tier=p.get("quality_tier", "high"),
+            custom_low_freq=300, custom_high_freq=3400, custom_compression=0.5, custom_noise=0.0, custom_dropout_mult=1.0, custom_garble_mult=1.0,
+            bandwidth_mode="auto", opus_bitrate_kbps=24, post_mu_grit=0.0,
+            plc_ms=p.get("plc_ms", 20),
+            dropout_prob=p.get("dropout_prob", 0.0),
+            dropout_depth_db=p.get("dropout_depth_db", -40),
+            garble_prob=p.get("garble_intensity", 0.0),
+            stutter_amt=p.get("stutter_amt", 0.0),
+            jitter_intensity=p.get("jitter_intensity", 0.0),
+            buffer_prob=0.0,
+            reorder_prob=p.get("reorder_prob", 0.0),
+            codec_type="none", codec_intensity=0.0, mic_proximity=0.5, mic_type="dynamic", mp3_amt=0.0, rf_amt=p.get("rf_a", 0.0),
+            handset_ir_file=p.get("handset_ir_file"),
+            handset_ir_gain_db=p.get("handset_ir_gain_db", 0),
+            traffic_files=p.get("traffic_files", []),
+            traffic_ev_min=p.get("traffic_ev_min", 0),
+            traffic_vol_db=p.get("traffic_vol_db", -10),
+            baby_files=p.get("baby_files", []),
+            baby_ev_min=p.get("baby_ev_min", 0),
+            baby_vol_db=p.get("baby_vol_db", -10),
+            dog_files=p.get("dog_files", []),
+            dog_ev_min=p.get("dog_ev_min", 0),
+            dog_vol_db=p.get("dog_vol_db", -10),
+            normalize_output=p.get("target_lufs", -18)
+        )
+
+        # Clean up input
+        os.unlink(input_path)
+
+        # result is (output_path, status_message)
+        output_path = result[0]
+
+        # Convert WAV to MP3 for consistency with other filters
+        import subprocess
+        mp3_path = output_path.replace('.wav', '.mp3')
+        subprocess.run([
+            'ffmpeg', '-y', '-i', output_path,
+            '-codec:a', 'libmp3lame', '-b:a', '192k',
+            mp3_path
+        ], capture_output=True)
+
+        # Clean up WAV
+        if os.path.exists(mp3_path):
+            os.unlink(output_path)
+            return FileResponse(mp3_path, media_type="audio/mpeg", filename="processed.mp3")
+        else:
+            # Fallback to WAV if MP3 encoding fails
+            return FileResponse(output_path, media_type="audio/wav", filename="processed.wav")
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 if __name__=="__main__":
-    app = create_app()
-
-    # === REST API endpoint for Bojan's integration ===
-    from fastapi import FastAPI, HTTPException
-    from fastapi.responses import FileResponse
-    from pydantic import BaseModel
-    import requests
-    import tempfile
-
-    class ProcessRequest(BaseModel):
-        audio_url: str
-        preset: str
-
-    @app.app.post("/rest/process")
-    async def api_process(req: ProcessRequest):
-        """REST API endpoint: accepts audio_url + preset, returns processed WAV file."""
-        try:
-            # Load presets
-            presets_data = load_presets()
-            presets = presets_data.get("presets", {})
-
-            if req.preset not in presets:
-                raise HTTPException(status_code=400, detail=f"Unknown preset: {req.preset}. Available: {list(presets.keys())}")
-
-            preset = presets[req.preset]
-
-            # Download audio from URL
-            resp = requests.get(req.audio_url, timeout=30)
-            if resp.status_code != 200:
-                raise HTTPException(status_code=400, detail=f"Failed to download audio from {req.audio_url}")
-
-            # Save to temp file
-            with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
-                f.write(resp.content)
-                input_path = f.name
-
-            # Get preset values with defaults
-            p = preset
-            result = process_audio(
-                mic_file=input_path,
-                dereverb_amt=p.get("dereverb", 0.5),
-                src_hpf=p.get("src_hpf", 80),
-                src_lpf=p.get("src_lpf", 16000),
-                leveler_amt=p.get("leveler_amt", 0.5),
-                wpe_strength=p.get("wpe_strength", 0.0),
-                cleanup_mix=p.get("cleanup_mix", 1.0),
-                room_ir_file=p.get("room_ir_file"),
-                room_ir_gain_db=p.get("room_ir_gain_db", 0),
-                bg_file=p.get("bg_file"),
-                bg_ir_file=p.get("bg_ir_file"),
-                bg_ir_gain_db=p.get("bg_ir_gain_db", 0),
-                bg_gain_db=p.get("bg_gain_db", -20),
-                bg_hpf=p.get("bg_hpf", 100),
-                bg_lpf=p.get("bg_lpf", 2000),
-                bg_duck_db=p.get("bg_duck_db", -12),
-                quality_tier=p.get("quality_tier", "high"),
-                custom_low_freq=300, custom_high_freq=3400, custom_compression=0.5, custom_noise=0.0, custom_dropout_mult=1.0, custom_garble_mult=1.0,
-                bandwidth_mode="auto", opus_bitrate_kbps=24, post_mu_grit=0.0,
-                plc_ms=p.get("plc_ms", 20),
-                dropout_prob=p.get("dropout_prob", 0.0),
-                dropout_depth_db=p.get("dropout_depth_db", -40),
-                garble_prob=p.get("garble_intensity", 0.0),
-                stutter_amt=p.get("stutter_amt", 0.0),
-                jitter_intensity=p.get("jitter_intensity", 0.0),
-                buffer_prob=0.0,
-                reorder_prob=p.get("reorder_prob", 0.0),
-                codec_type="none", codec_intensity=0.0, mic_proximity=0.5, mic_type="dynamic", mp3_amt=0.0, rf_amt=p.get("rf_a", 0.0),
-                handset_ir_file=p.get("handset_ir_file"),
-                handset_ir_gain_db=p.get("handset_ir_gain_db", 0),
-                traffic_files=p.get("traffic_files", []),
-                traffic_ev_min=p.get("traffic_ev_min", 0),
-                traffic_vol_db=p.get("traffic_vol_db", -10),
-                baby_files=p.get("baby_files", []),
-                baby_ev_min=p.get("baby_ev_min", 0),
-                baby_vol_db=p.get("baby_vol_db", -10),
-                dog_files=p.get("dog_files", []),
-                dog_ev_min=p.get("dog_ev_min", 0),
-                dog_vol_db=p.get("dog_vol_db", -10),
-                normalize_output=p.get("target_lufs", -18)
-            )
-
-            # Clean up input
-            os.unlink(input_path)
-
-            # result is (output_path, status_message)
-            output_path = result[0]
-
-            # Convert WAV to MP3 for consistency with other filters
-            import subprocess
-            mp3_path = output_path.replace('.wav', '.mp3')
-            subprocess.run([
-                'ffmpeg', '-y', '-i', output_path,
-                '-codec:a', 'libmp3lame', '-b:a', '192k',
-                mp3_path
-            ], capture_output=True)
-
-            # Clean up WAV
-            if os.path.exists(mp3_path):
-                os.unlink(output_path)
-                return FileResponse(mp3_path, media_type="audio/mpeg", filename="processed.mp3")
-            else:
-                # Fallback to WAV if MP3 encoding fails
-                return FileResponse(output_path, media_type="audio/wav", filename="processed.wav")
-
-        except HTTPException:
-            raise
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=str(e))
-
+    app.queue(default_concurrency_limit=4).launch(server_name="0.0.0.0", server_port=7860)
+else:
+    # HuggingFace Spaces runs the app by importing it
     app.queue(default_concurrency_limit=4).launch(server_name="0.0.0.0", server_port=7860)
