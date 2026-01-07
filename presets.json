@@ -65,13 +65,10 @@
       "cleanup_mix": 0.5,
       "room_ir_file": "assets/irs/bathroom.ogg",
       "room_ir_gain": 9,
-      "bg_file": [
-        "assets/Party Music/techno 1_48k.ogg",
-        "assets/Party Music/techno 2_48k.ogg"
-      ],
+      "bg_file": null,
       "bg_ir_file": "",
       "bg_ir_gain": 0,
-      "bg_gain": -7.5,
+      "bg_gain": -60,
       "bg_hpf": 0,
       "bg_lpf": 220,
       "bg_duck": -18,
