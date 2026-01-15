@@ -1,0 +1,1182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Commercial Showcase</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&family=Rockwell&display=swap" rel="stylesheet">
+    <script src="https://player.vimeo.com/api/player.js"></script>
+
+    <style>
+      /* Base styling copied from the Netlify Shower Caller page for visual consistency */
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font: normal 1em/1.5 Roboto, Arial, Helvetica, sans-serif;
+        background: url('https://drdave-static.iheart.com/images/bg-body.gif');
+	        padding: 2.0em 1.25em;
+        color: #333;
+      }
+      a:link, a:visited { color: #14617e; text-decoration: none; }
+      a:hover, a:active { color: #333; text-decoration: underline; }
+
+	      .wrap { max-width: 1200px; margin: 0 auto; }
+      .header { width: 100%; }
+	      .headerBar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+      .logo { max-width: 240px; }
+      .logo img { width: 100%; height: auto; display: block; }
+	      .lockLink { display: none; font-size: 12px; margin-top: 6px; }
+
+      .rule {
+        margin-top: 0.75em;
+        margin-bottom: 1.5em;
+        background: url('https://drdave-static.iheart.com/images/bg-highlightBorder.png') repeat-x;
+        border-left: solid 1px #ccc;
+        border-right: solid 1px #ccc;
+        padding: 0.6em;
+        font-family: Rockwell, serif;
+        text-transform: uppercase;
+        color: #116071;
+      }
+
+      .card {
+        background: #fff;
+        border: 1px solid #ccc;
+        border-radius: 10px;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+        padding: 18px;
+        margin: 0 auto 16px;
+      }
+	      .hidden { display: none !important; }
+
+      .hero { text-align: center; padding: 6px 0 10px; }
+      .hero h1 { margin: 8px 0 4px; color: #000; font-size: 24px; }
+      .hero p { margin: 0; color: #666; }
+
+	      /* Password gate */
+	      .gateRow {
+	        display: flex;
+	        justify-content: center;
+	        align-items: center;
+	        gap: 10px;
+	        flex-wrap: wrap;
+	        margin-top: 10px;
+	      }
+	      .gateInput {
+	        min-width: 240px;
+	        padding: 10px 12px;
+	        border-radius: 8px;
+	        border: 1px solid #ccc;
+	        font-size: 16px;
+	        outline: none;
+	      }
+	      .gateError {
+	        margin-top: 10px;
+	        text-align: center;
+	        font-size: 13px;
+	        color: #b00020;
+	        display: none;
+	      }
+	      .gateHint { margin-top: 10px; text-align: center; font-size: 12px; color: #666; }
+
+      .sectionTitle {
+        margin: 6px 0 12px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #eee;
+        font-family: Rockwell, serif;
+        text-transform: uppercase;
+        color: #116071;
+        letter-spacing: 0.02em;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+	      .grid section { min-width: 0; }
+
+	      /* Desktop: show Video + Audio side-by-side so clients see both immediately */
+	      @media (min-width: 900px) {
+	        .grid {
+	          /* Give the Vimeo showcase more width so items aren't cramped */
+	          grid-template-columns: 1.15fr 0.85fr;
+	          gap: 18px;
+	          align-items: start;
+	        }
+
+	        /* Keep the video visible without scrolling on typical laptop heights */
+	        .rule { margin-bottom: 0.9em; }
+	        .hero { padding: 2px 0 8px; }
+	        .hero h1 { font-size: 20px; margin: 4px 0 2px; }
+	        .card { padding: 16px; }
+
+	        /* Use a taller fixed-ish height on desktop so the Vimeo UI isn't cramped */
+	        .embed {
+	          padding-top: 0;
+	          height: min(60vh, 520px);
+	          min-height: 320px;
+	        }
+	      }
+
+	      /* Audio list (accordion for a cleaner, more premium presentation) */
+	      .category { margin: 14px 0 0; }
+	      .categoryBtn {
+	        width: 100%;
+	        display: flex;
+	        align-items: center;
+	        justify-content: space-between;
+	        gap: 10px;
+	        padding: 10px 12px;
+	        border-radius: 8px;
+	        border: 1px solid #dbe7ec;
+	        background: linear-gradient(to bottom, #f3f9fb 0%, #e9f4f8 100%);
+	        cursor: pointer;
+	        font-size: 15px;
+	        font-weight: 700;
+	        letter-spacing: 0.04em;
+	        text-transform: uppercase;
+	        color: #116071;
+	        font-family: inherit;
+	      }
+	      .categoryBtn::after {
+	        content: "▾";
+	        color: #116071;
+	        font-size: 15px;
+	        line-height: 1;
+	        transition: transform 120ms ease;
+	      }
+	      .category.open .categoryBtn::after { transform: rotate(180deg); }
+	      .categoryBody { display: none; margin-top: 10px; }
+	      .category.open .categoryBody { display: block; }
+      .items { list-style: none; padding: 0; margin: 0; }
+      .item {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 10px;
+        padding: 10px;
+        border: 1px solid #eee;
+        border-radius: 8px;
+        margin-bottom: 10px;
+        background: #fff;
+      }
+	      .itemTitle { font-weight: 500; font-size: 14px; color: #222; }
+      .itemMeta { font-size: 12px; color: #666; margin-top: 2px; }
+      .actions { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+	      /* (No inline <iframe> players; previews open in the modal for faster load) */
+      .btn {
+        padding: .45em .8em;
+        border: none;
+        box-shadow: 1px 1px 2px 1px #333;
+        color: #fff;
+        font: 0.95em Rockwell, serif;
+        text-shadow: 1px 1px 2px #000;
+        text-transform: uppercase;
+        cursor: pointer;
+        background: linear-gradient(to bottom, #65abbd 0%, #2d849a 100%);
+        border-radius: 6px;
+      }
+      .btn:hover { background: linear-gradient(to bottom, #2d849a 0%, #65abbd 100%); }
+      .btn:disabled {
+        background: #ccc;
+        color: #666;
+        cursor: not-allowed;
+        box-shadow: none;
+        text-shadow: none;
+      }
+	      .linkSmall { font-size: 12px; }
+	      .pill {
+	        display: inline-block;
+	        font-size: 12px;
+	        padding: 4px 10px;
+	        border-radius: 999px;
+	        border: 1px solid #2d849a;
+	        background: #e6f3f7;
+	        color: #116071;
+	        letter-spacing: 0.06em;
+	        text-transform: uppercase;
+	        text-decoration: none;
+	        line-height: 1.2;
+	      }
+	      .pill:hover { background: #d9eef5; text-decoration: none; }
+
+      /* Responsive video embed */
+      .embed {
+        position: relative;
+        width: 100%;
+        padding-top: 56.25%;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 1px solid #eee;
+        background: #000;
+      }
+      .embed iframe {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+
+	      /* Video thumbnails (outside the Vimeo iframe) */
+	      .thumbsWrap { margin-top: 10px; }
+	      .thumbsHint { margin: 0 0 8px; }
+	      .thumbs {
+	        display: flex;
+	        gap: 10px;
+	        overflow-x: auto;
+	        padding: 10px;
+	        border-radius: 10px;
+	        border: 1px solid #dbe7ec;
+	        background: linear-gradient(to bottom, #f3f9fb 0%, #e9f4f8 100%);
+	        -webkit-overflow-scrolling: touch;
+	      }
+	      .thumbBtn {
+	        flex: 0 0 auto;
+	        width: 152px;
+	        text-align: left;
+	        border-radius: 10px;
+	        border: 1px solid #cfe1e8;
+	        background: #fff;
+	        padding: 8px;
+	        cursor: pointer;
+	      }
+	      .thumbBtn:hover { border-color: #2d849a; }
+	      .thumbBtn.active {
+	        outline: 2px solid rgba(45, 132, 154, 0.6);
+	        outline-offset: 1px;
+	      }
+	      .thumbImg {
+	        width: 100%;
+	        height: 86px;
+	        border-radius: 8px;
+	        object-fit: cover;
+	        display: block;
+	        background: #000;
+	      }
+	      .thumbLabel {
+	        margin-top: 8px;
+	        font-size: 11px;
+	        color: #333;
+	        line-height: 1.25;
+	      }
+
+      /* Modal (for Google Drive preview) */
+      .modal {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0,0,0,0.65);
+        padding: 18px;
+        z-index: 9999;
+      }
+      .modal.open { display: flex; }
+      .modalPanel {
+        width: min(980px, 100%);
+        background: #fff;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 18px 50px rgba(0,0,0,0.35);
+      }
+      .modalTop {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 14px;
+        border-bottom: 1px solid #eee;
+      }
+      .modalTitle { font-weight: 700; }
+      .modalClose {
+        border: 0;
+        background: transparent;
+        font-size: 18px;
+        cursor: pointer;
+        padding: 6px 10px;
+      }
+	      .modalBody { background: #000; }
+	      .modalHint {
+	        padding: 10px 12px 0;
+	        color: rgba(255,255,255,0.86);
+	        font-size: 12px;
+	        line-height: 1.35;
+	      }
+	      .modalLinks { padding: 8px 12px 0; }
+	      .modalAudio { width: 100%; display: block; padding: 12px; box-sizing: border-box; }
+	      .modalBody iframe { width: 100%; height: min(70vh, 540px); border: 0; display: none; }
+
+      .fine { margin-top: 18px; text-align: center; color: #666; font-size: 12px; }
+
+      @media (max-width: 520px) {
+        body { padding: 1.25em 0.75em; }
+        .card { padding: 14px; }
+        .rule { font-size: 14px; }
+        .item { grid-template-columns: 1fr; }
+        .actions { justify-content: flex-start; flex-wrap: wrap; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="wrap">
+      <div class="header">
+	        <div class="headerBar">
+	          <div class="logo">
+	            <img src="https://drdave-static.iheart.com/images/logo.png" alt="Dr. Dave's Ultimate Prep" />
+	          </div>
+	        </div>
+        <div class="rule">Commercial Showcase</div>
+      </div>
+
+	      <div id="gateCard" class="card">
+	        <div class="hero">
+		          <p>Enter access code to view samples</p>
+	        </div>
+	        <div class="gateRow">
+		          <input id="gatePassword" class="gateInput" type="password" inputmode="text" autocomplete="current-password" placeholder="Access code" />
+		          <button id="gateSubmit" class="btn" type="button">View</button>
+	        </div>
+		        <div id="gateError" class="gateError">Incorrect access code. Please try again.</div>
+	      </div>
+
+	      <div id="contentCard" class="card hidden">
+
+	      <div class="grid">
+	      <section>
+	            <div class="sectionTitle">CTV On Demand (Video Reel)</div>
+	            <div class="itemMeta" style="margin:-6px 0 10px;">
+	              Click a thumbnail below to play.
+	            </div>
+            <div class="embed" aria-label="Video reel">
+              <iframe
+                id="vimeoShowcase"
+                src=""
+                allow="autoplay; fullscreen; picture-in-picture; gyroscope; accelerometer; clipboard-write; encrypted-media; web-share"
+                allowfullscreen
+                title="Video Showcase"
+              ></iframe>
+            </div>
+	            <div class="thumbsWrap" aria-label="Video thumbnails">
+	              <div id="vimeoThumbs" class="thumbs"></div>
+	            </div>
+          </section>
+
+	      <section>
+	        <div class="sectionTitle">Jingles On Demand (Audio)</div>
+	        <div id="audioRoot"></div>
+	      </section>
+        </div>
+
+      </div>
+    </div>
+
+    <div id="modal" class="modal" aria-hidden="true">
+      <div class="modalPanel" role="dialog" aria-modal="true" aria-label="Audio preview">
+        <div class="modalTop">
+          <div id="modalTitle" class="modalTitle">Preview</div>
+          <button id="modalClose" class="modalClose" aria-label="Close">✕</button>
+        </div>
+        <div class="modalBody">
+	          <div id="modalHint" class="modalHint hidden"></div>
+	          <div id="modalLinks" class="modalLinks hidden">
+	            <a id="modalOpenDrive" class="pill" href="#" target="_blank" rel="noopener">Open in Drive</a>
+	          </div>
+	          <audio id="modalAudio" class="modalAudio" controls></audio>
+	          <iframe id="modalFrame" src="" allow="autoplay"></iframe>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /**
+       * Paste your real data here and redeploy.
+       * - link: use the CLEAN Google Drive link (not Outlook SafeLink)
+       * - note: optional (male/female/length/etc)
+       */
+	      // Vimeo Player API: keep a single player instance so we can reliably pause/unmute/play.
+	      let VIMEO_PLAYER = null;
+	      let VIMEO_PLAYER_READY = null;
+	      let VIMEO_PLAY_REQUEST = 0;
+
+      const SHOWCASE = {
+	        // Vimeo's official showcase embed (per oEmbed)
+	        vimeoEmbedSrc: "https://vimeo.com/showcase/12043663/embed2",
+	        // Used only for the "open the full reel" link / fallback.
+	        vimeoShowcaseUrl: "https://vimeo.com/showcase/12043663",
+	        /**
+	         * Video thumbnails (manual list).
+	         * Why manual? Browsers block fetching/parsing the Vimeo showcase page from JS (CORS),
+	         * so we can't reliably auto-discover the list client-side on a static Netlify page.
+	         *
+	         * If you add/remove videos in Vimeo, update this list.
+	         */
+	        vimeoVideos: [
+	          {
+	            title: "Jurewitz Law | LAW",
+	            embedUrl: "https://player.vimeo.com/video/1147863796?h=e72badaf79",
+	            thumbnailUrl: "https://i.vimeocdn.com/video/2097809187-88319cfcc9b0793280bd56497faed8a0ae5aabf04ee235d7276dbc5e5fc8c8ea-d?region=us",
+	          },
+	          {
+	            title: "Locktight 30 | HOME IMPROVEMENT",
+	            embedUrl: "https://player.vimeo.com/video/1147863990?h=b3e030ed03",
+	            thumbnailUrl: "https://i.vimeocdn.com/video/2097809456-d760af8adebc21e3a9d4bea9ddfe22afec20ba7331b115668461ffc0318fcc81-d?region=us",
+	          },
+	          {
+	            title: "Lou Bachrodt | AUTO",
+	            embedUrl: "https://player.vimeo.com/video/1147864044?h=01277f5d6c",
+	            thumbnailUrl: "https://i.vimeocdn.com/video/2097809542-1f114a6d25e7e3926223699e70b0294ccae9dc1acfecdc82bc306677626765d9-d?region=us",
+	          },
+	          {
+	            title: "Paragon | THEATER / ENTERTAINMENT",
+	            embedUrl: "https://player.vimeo.com/video/1147864185?h=b6cdaa4e07",
+	            thumbnailUrl: "https://i.vimeocdn.com/video/2097809778-850b8bf4da8bee3ee32e8687d665950fcccafc435feef46084d3ac186b02e307-d?region=us",
+	          },
+	          {
+	            title: "Dara Casino | SOCIAL CASINO",
+	            embedUrl: "https://player.vimeo.com/video/1147863744?h=590d8b7c8c",
+	            thumbnailUrl: "https://i.vimeocdn.com/video/2097809148-7d742a147158e1a5d3bb8277d6076f6cb6915e8a5dedb890824da8ef88dfdea1-d?region=us",
+	          },
+	          {
+	            title: "Lindstrom Air | HVAC/PLUMBING",
+	            embedUrl: "https://player.vimeo.com/video/1147863969?h=b54b595048",
+	            thumbnailUrl: "https://i.vimeocdn.com/video/2097809407-5cb6604b746520a1886274fb5f91d684202a434fc3095776fb33bebb098e5f86-d?region=us",
+	          },
+	          {
+	            title: "Nickley Group | REAL ESTATE",
+	            embedUrl: "https://player.vimeo.com/video/1147864142?h=a360756ffc",
+	            thumbnailUrl: "https://i.vimeocdn.com/video/2097809623-7f2fcc721d4ebbda7a05c42e33d75428507f6a4b446977a245a4b560267d6855-d?region=us",
+	          },
+	          {
+	            title: "King Tut | HEATING AND COOLING",
+	            embedUrl: "https://player.vimeo.com/video/1147863827?h=7ac7fd2045",
+	            thumbnailUrl: "https://i.vimeocdn.com/video/2097809375-47fdba67c0ee11856b1c27726d153fa4a6e5254558dbf7215c497e68225ad940-d?region=us",
+	          },
+	          {
+	            title: "All American Roofing 60 | ROOFING",
+	            embedUrl: "https://player.vimeo.com/video/1152361189?h=0a9c6d8944",
+	            thumbnailUrl: "https://i.vimeocdn.com/video/2103897055-ccca81cfa98f2664645d56c4eb258c3beee08d60f5f03c5e729afd33324a08cb-d?region=us",
+	          },
+	        ],
+        audio: [
+          {
+            category: "SPANGLISH",
+            items: [
+	              {
+	                title: "Espanita",
+	                link: "https://drive.google.com/file/d/1e7NJ1rd71NTwVkhhJqj4z-VYvHh1xxQL/view?usp=drive_link",
+	              },
+	              {
+	                title: "Delray Buick",
+	                link: "https://drive.google.com/file/d/1SswQiuhd5uG3Zghw9E_FEKxOro2rspRD/view?usp=drive_link",
+	              },
+	              {
+	                title: "WorkInjuryRights.com",
+	                link: "https://drive.google.com/file/d/11-jzDsIe4y49NfMI5XIDkXjWqELt9ReZ/view?usp=drive_link",
+	              },
+            ],
+          },
+          {
+            category: "AUTO",
+            items: [
+	              {
+	                title: "Garber Auto Mall — Wiggle",
+	                link: "https://drive.google.com/file/d/1KJ9lBSxVRuKi76pbLJJFM6mHoXH7HOiL/view?usp=drive_link",
+	              },
+              {
+                title: "Friendly Kia",
+	                link: "https://drive.google.com/file/d/1lttK4H8Qk6kDiYCrpTk4vyE84sXDsE2S/view?usp=drive_link",
+              },
+	              {
+	                title: "Dimmit Auto",
+	                link: "https://drive.google.com/file/d/1Jrk4S7rWNgiqxAetlV12E7spo71VZJr6/view?usp=drive_link",
+	              },
+            ],
+          },
+          {
+            category: "CHARITY",
+            items: [
+	              {
+	                title: "A Caring Place",
+	                link: "https://drive.google.com/file/d/1N99fS4H5w8TIyGKyYERYHCUiiMU_ronJ/view?usp=drive_link",
+	              },
+            ],
+          },
+          {
+            category: "LEGAL",
+            items: [
+	              {
+	                title: "1-800-HURT-911",
+	                link: "https://drive.google.com/file/d/1j46DVvqECGJBaKI7BJSpg6Hhf6oNwvwL/view?usp=drive_link",
+	              },
+	              {
+	                title: "Demand Rand",
+	                link: "https://drive.google.com/file/d/1RyjHC-jtK7EUaQsxLGRJc4WqhJvDlSrp/view?usp=drive_link",
+	              },
+	              {
+	                title: "Go To Hale",
+	                link: "https://drive.google.com/file/d/1i5XQP30iTCtqp93GjeyIuse6MUMKTZtD/view?usp=drive_link",
+	              },
+	              {
+	                title: "ESPO",
+	                link: "https://drive.google.com/file/d/1biaGrkXBR6D15zKcUOk_h7S-cp-ECJyP/view?usp=drive_link",
+	              },
+	              {
+	                title: "Bernetti Is Ready",
+	                link: "https://drive.google.com/file/d/1k0tKVZkzYaxFLAAy01ZnmOXhiXd_fdvG/view?usp=drive_link",
+	              },
+            ],
+          },
+          {
+            category: "HVAC",
+            items: [
+	              {
+	                title: "Katy Plumbing",
+	                note: "Male",
+	                link: "https://drive.google.com/file/d/1cLNvQny0eYbeZ3e7xsQRmzoUYVDSYvJR/view?usp=drive_link",
+	              },
+	              {
+	                title: "Katy Plumbing",
+	                note: "Female",
+	                link: "https://drive.google.com/file/d/1VIodhQloNRdS423tBs0fSpvKU8gMJ5wc/view?usp=drive_link",
+	              },
+	              {
+	                title: "Air Solutions",
+	                note: "Pilot",
+	                link: "https://drive.google.com/file/d/14aQaq05DOnyHWPOmy6_4UoddiUoiK6L7/view?usp=drive_link",
+	              },
+	              {
+	                title: "Air Pros",
+	                note: "Male Jingle",
+	                link: "https://drive.google.com/file/d/1ffry9GuigQQOYhCNQli16-5PIscGJZMU/view?usp=drive_link",
+	              },
+	              {
+	                title: "Air Pros",
+	                note: "Male Rock",
+	                link: "https://drive.google.com/file/d/1p-af9Kv9vgaWWZveozJX5zf-m92Do6Jx/view?usp=drive_link",
+	              },
+	              {
+	                title: "Air Pros",
+	                note: "Female Jingle",
+	                link: "https://drive.google.com/file/d/1AMKqFrQWRV5rO4Er_aRrr1ehKlIM9pj9/view?usp=drive_link",
+	              },
+	              {
+	                title: "Air Pros",
+	                note: "Male — Country",
+	                link: "https://drive.google.com/file/d/1MPZOwT91sSRX9pr-280DvA81TOGzgLvH/view?usp=drive_link",
+	              },
+            ],
+          },
+          {
+            category: "HOME IMPROVEMENT",
+            items: [
+	              {
+	                title: "Champions Tree 1",
+	                link: "https://drive.google.com/file/d/1y3KwdgiOJ6RdRDcXSl7Dxb086p1C2LU-/view?usp=drive_link",
+	              },
+	              {
+	                title: "Champions Tree 2",
+	                link: "https://drive.google.com/file/d/17COn_Ra3j1RMED1AVwhGIL-2yU5iDhff/view?usp=drive_link",
+	              },
+	              {
+	                title: "Reece",
+	                note: "New Year",
+	                link: "https://drive.google.com/file/d/1ricJRCaIWNt675EUOqhj0W4DR36PVOue/view?usp=drive_link",
+	              },
+	              {
+	                title: "Bates Electric",
+	                link: "https://drive.google.com/file/d/1KHeVOEChuwNF0_Xgq3lM4cfYozcCGU9e/view?usp=drive_link",
+	              },
+	              {
+	                title: "Snyder Air",
+	                note: "Female",
+	                link: "https://drive.google.com/file/d/1NAPGsTX-HdQdp4edLC7Q6f7nWqZi_iIw/view?usp=drive_link",
+	              },
+	              {
+	                title: "Can Do Crew",
+	                link: "https://drive.google.com/file/d/1YyrTlHfhp2qFCEILtYNOiZlTs1W_pcZd/view?usp=drive_link",
+	              },
+	              {
+	                title: "Western States",
+	                link: "https://drive.google.com/file/d/1nbN2eq72sm_RZS34zBpdeBxfK-JP6FAq/view?usp=drive_link",
+	              },
+            ],
+          },
+          {
+            category: "HEALTH / WELLNESS / PET CARE",
+            items: [
+	              {
+	                title: "Sage Dental",
+	                link: "https://drive.google.com/file/d/1IPD9R4LVfDR_bETHn2XteBRBD8ojSV7p/view?usp=drive_link",
+	              },
+	              {
+	                title: "Pet Paradise",
+	                link: "https://drive.google.com/file/d/1bFYig5bQXJssKdyT-F5niF7aUxPnHH3P/view?usp=drive_link",
+	              },
+	              {
+	                title: "Best Man Medical",
+	                link: "https://drive.google.com/file/d/15sSAcmx-ZMUmT4GnSRgoyRYKd3VjP9Er/view?usp=drive_link",
+	              },
+            ],
+          },
+          {
+            category: "FOOD AND FUN",
+            items: [
+	              {
+	                title: "Mr. And Mrs. Crab",
+	                link: "https://drive.google.com/file/d/1-dhwh4GrOidOqcqus_z9NjsazdwDg0_6/view?usp=drive_link",
+	              },
+	              {
+	                title: "Jeff's Bagel Run",
+	                link: "https://drive.google.com/file/d/1tKtu111DNXeEpMA5QdlSk6o1isz5dUnU/view?usp=drive_link",
+	              },
+	              {
+	                title: "Pinchasers",
+	                link: "https://drive.google.com/file/d/1D4bAUKLY3Gqn3voK0_Ilx8W0llUn11A5/view?usp=drive_link",
+	              },
+            ],
+          },
+          {
+            category: "SOCIAL CASINO",
+            items: [
+	              {
+	                title: "Wow Vegas",
+	                link: "https://drive.google.com/file/d/1t9RXBax9FyD9x957ZpQyZl11AIN0gfdr/view?usp=drive_link",
+	              },
+	              {
+	                title: "Modo",
+	                note: "Casino SFX",
+	                link: "https://drive.google.com/file/d/1ywc5QBO0SI10LirQEiU83gH-t8tGnU2y/view?usp=drive_link",
+	              },
+	              {
+	                title: "Modo Jingle",
+	                note: "Country",
+	                link: "https://drive.google.com/file/d/1OWxIzSLqGJzVuN16BrOH4jNeXRpXwPVj/view?usp=drive_link",
+	              },
+	              {
+	                title: "High 5 Casino",
+	                link: "https://drive.google.com/file/d/1e3pr2qDQo2BIdFvraU1rGGE-JGST-yAZ/view?usp=drive_link",
+	              },
+	              {
+	                title: "Legends Social Casino",
+	                link: "https://drive.google.com/file/d/1-Ed1NpzRgRCShlIvrXqefQWCIwYDMjet/view?usp=drive_link",
+	              },
+            ],
+          },
+        ],
+      };
+
+	      const GATE = {
+	        storageKey: "vlfx_spotdemos_unlocked_v1",
+	        // NOTE: This is a light gate for marketing/demo use (not high-security authentication).
+	        password: "DAVE",
+	      };
+
+      function unwrapOutlookSafeLink(u) {
+        if (!u) return "";
+        try {
+          const parsed = new URL(u);
+          if (parsed.hostname.includes("safelinks.protection.outlook.com")) {
+            const inner = parsed.searchParams.get("url");
+            if (inner) return decodeURIComponent(inner);
+          }
+          return u;
+        } catch {
+          return u;
+        }
+      }
+
+      function extractDriveId(url) {
+        const u = unwrapOutlookSafeLink(url);
+        if (!u) return null;
+        const m1 = u.match(/\/file\/d\/([^/]+)/);
+        if (m1 && m1[1]) return m1[1];
+        const m2 = u.match(/[?&]id=([^&]+)/);
+        if (m2 && m2[1]) return m2[1];
+        return null;
+      }
+
+	      // If we host audio locally (netlify_showcase/audio/*), we can autoplay reliably.
+	      // This JSON is generated by scripts/download_drive_audio.py.
+	      let LOCAL_AUDIO_MAP = null;
+	      let LOCAL_AUDIO_MAP_PROMISE = null;
+	      function loadLocalAudioMap() {
+	        if (LOCAL_AUDIO_MAP_PROMISE) return LOCAL_AUDIO_MAP_PROMISE;
+	        LOCAL_AUDIO_MAP_PROMISE = fetch("audio/drive_audio_local_map.json", { cache: "no-store" })
+	          .then((r) => (r.ok ? r.json() : null))
+	          .then((j) => {
+	            LOCAL_AUDIO_MAP = j && typeof j === "object" ? j : null;
+	            return LOCAL_AUDIO_MAP;
+	          })
+	          .catch(() => {
+	            LOCAL_AUDIO_MAP = null;
+	            return null;
+	          });
+	        return LOCAL_AUDIO_MAP_PROMISE;
+	      }
+
+	      function driveAudioSrc(fileId) {
+	        if (!fileId) return "";
+	        if (LOCAL_AUDIO_MAP && LOCAL_AUDIO_MAP[fileId]) return LOCAL_AUDIO_MAP[fileId];
+		        // NOTE: Direct streaming from Google Drive can be blocked in modern browsers
+		        // because Drive serves responses with Cross-Origin-Resource-Policy: same-site.
+		        // We *try* HTML5 <audio> for a best-case single-click autoplay experience, but
+		        // gracefully fall back to the Drive /preview iframe when blocked.
+		        return `https://drive.google.com/uc?export=open&id=${encodeURIComponent(fileId)}`;
+	      }
+
+		      function showIframePreview(frame, src) {
+		        if (!frame) return;
+		        frame.style.display = "block";
+		        frame.src = src || "";
+		      }
+
+	      // Track the modal's autoplay fallback timer so closeModal() can cancel it.
+	      let modalAutoplayTimer = null;
+
+	      async function openModal(title, driveFileId, fallbackSrc) {
+	        // Stop video when opening audio (prevents audio+video overlap)
+	        if (VIMEO_PLAYER) {
+	          try { VIMEO_PLAYER.pause().catch(() => {}); } catch {}
+	        }
+
+	        const modal = document.getElementById("modal");
+	        const audio = document.getElementById("modalAudio");
+	        const frame = document.getElementById("modalFrame");
+	        const hint = document.getElementById("modalHint");
+	        const links = document.getElementById("modalLinks");
+	        const openDrive = document.getElementById("modalOpenDrive");
+	        document.getElementById("modalTitle").textContent = title || "Preview";
+
+		        // Reset
+	        if (modalAutoplayTimer) {
+	          clearTimeout(modalAutoplayTimer);
+	          modalAutoplayTimer = null;
+	        }
+	        try { audio.pause(); } catch {}
+		        audio.onerror = null;
+	        audio.onplaying = null;
+	        audio.removeAttribute("src");
+	        audio.load();
+		        audio.style.display = "block";
+	        frame.src = "";
+	        frame.style.display = "none";
+	        if (hint) { hint.textContent = ""; hint.classList.add("hidden"); }
+	        if (links) { links.classList.add("hidden"); }
+	        if (openDrive) { openDrive.href = "#"; }
+	
+	        modal.classList.add("open");
+	        modal.setAttribute("aria-hidden", "false");
+
+	        // Load local audio map (if present) so we can use same-origin audio for autoplay.
+	        await loadLocalAudioMap();
+
+		        // Google Drive: try HTML5 <audio> first (best-case autoplay on click), then fall back.
+		        if (driveFileId) {
+		          const driveViewUrl = `https://drive.google.com/file/d/${driveFileId}/view`;
+		          if (openDrive) openDrive.href = driveViewUrl;
+		          if (links) links.classList.remove("hidden");
+		          if (hint) {
+		            hint.textContent = "If audio doesn’t start automatically, press play in the player below or use ‘Open in Drive’.";
+		            hint.classList.remove("hidden");
+		          }
+
+		          let fellBack = false;
+		          const fallbackToDriveIframe = () => {
+		            if (fellBack) return;
+		            fellBack = true;
+		            // If user already closed the modal, don't resurrect the iframe.
+		            if (!modal.classList.contains("open")) return;
+		            audio.style.display = "none";
+		            showIframePreview(frame, `https://drive.google.com/file/d/${driveFileId}/preview?autoplay=1`);
+		          };
+
+		          audio.src = driveAudioSrc(driveFileId);
+		          audio.load();
+		          try {
+		            const p = audio.play();
+		            if (p && typeof p.catch === "function") p.catch(() => fallbackToDriveIframe());
+		          } catch {
+		            fallbackToDriveIframe();
+		          }
+
+		          // If the browser blocks cross-origin audio, onerror will fire; if it just never
+		          // starts, we fall back after a short grace period.
+		          modalAutoplayTimer = setTimeout(() => {
+		            if (audio.paused) fallbackToDriveIframe();
+		          }, 900);
+		          audio.onplaying = () => {
+		            if (modalAutoplayTimer) {
+		              clearTimeout(modalAutoplayTimer);
+		              modalAutoplayTimer = null;
+		            }
+		            frame.src = "";
+		            frame.style.display = "none";
+		          };
+		          audio.onerror = () => {
+		            if (modalAutoplayTimer) {
+		              clearTimeout(modalAutoplayTimer);
+		              modalAutoplayTimer = null;
+		            }
+		            fallbackToDriveIframe();
+		          };
+		          return;
+		        }
+
+	        // Fallback: show iframe player
+	        if (fallbackSrc) {
+	          frame.style.display = "block";
+	          frame.src = fallbackSrc;
+	        }
+	      }
+
+      function closeModal() {
+        const modal = document.getElementById("modal");
+	        const audio = document.getElementById("modalAudio");
+	        const frame = document.getElementById("modalFrame");
+	        const hint = document.getElementById("modalHint");
+	        const links = document.getElementById("modalLinks");
+	        const openDrive = document.getElementById("modalOpenDrive");
+	        if (modalAutoplayTimer) {
+	          clearTimeout(modalAutoplayTimer);
+	          modalAutoplayTimer = null;
+	        }
+	        try { audio.pause(); } catch {}
+		        audio.onerror = null;
+	        audio.onplaying = null;
+	        audio.removeAttribute("src");
+	        audio.load();
+		        audio.style.display = "block";
+	        frame.src = "";
+	        frame.style.display = "none";
+	        if (hint) { hint.textContent = ""; hint.classList.add("hidden"); }
+	        if (links) { links.classList.add("hidden"); }
+	        if (openDrive) { openDrive.href = "#"; }
+        modal.classList.remove("open");
+        modal.setAttribute("aria-hidden", "true");
+      }
+
+	      function withVimeoParams(embedUrl) {
+	        if (!embedUrl) return "";
+	        try {
+	          const u = new URL(embedUrl);
+	          // Cleaner player UI for a portfolio page
+	          u.searchParams.set("title", "0");
+	          u.searchParams.set("byline", "0");
+	          u.searchParams.set("portrait", "0");
+	          u.searchParams.set("dnt", "1");
+	          u.searchParams.set("autopause", "1");
+	          u.searchParams.set("playsinline", "1");
+	          // We intentionally keep autoplay off; playback is triggered via the Vimeo Player API
+	          // inside the user's click gesture so mobile devices are allowed to play with sound.
+	          u.searchParams.set("autoplay", "0");
+	          return u.toString();
+	        } catch {
+	          return embedUrl;
+	        }
+	      }
+
+	      function extractVimeoVideoId(embedUrl) {
+	        if (!embedUrl) return null;
+	        try {
+	          const u = new URL(embedUrl);
+	          const m = u.pathname.match(/\/video\/([0-9]+)/);
+	          if (!m) return null;
+	          const id = Number(m[1]);
+	          return Number.isFinite(id) ? id : null;
+	        } catch {
+	          return null;
+	        }
+	      }
+
+	      function ensureVimeoPlayer(iframeEl) {
+	        if (VIMEO_PLAYER) return VIMEO_PLAYER;
+	        if (!iframeEl || !window.Vimeo) return null;
+	        VIMEO_PLAYER = new Vimeo.Player(iframeEl);
+	        VIMEO_PLAYER_READY = VIMEO_PLAYER.ready().catch(() => {});
+	        return VIMEO_PLAYER;
+	      }
+
+	      async function playVimeoWithSound(player) {
+	        if (!player) return;
+	        try { await player.setMuted(false); } catch {}
+	        try { await player.setVolume(1); } catch {}
+	        try { await player.play(); } catch {}
+	      }
+
+	      function renderVimeoThumbs(root, videos, onPick) {
+	        if (!root) return;
+	        root.innerHTML = "";
+	        if (!Array.isArray(videos) || videos.length === 0) {
+	          root.parentElement?.classList?.add("hidden");
+	          return;
+	        }
+	        root.parentElement?.classList?.remove("hidden");
+	        videos.forEach((v, idx) => {
+	          const btn = document.createElement("button");
+	          btn.type = "button";
+	          btn.className = "thumbBtn";
+	          btn.setAttribute("aria-label", v.title || `Video ${idx + 1}`);
+	          btn.addEventListener("click", () => onPick(idx));
+
+	          const img = document.createElement("img");
+	          img.className = "thumbImg";
+	          img.alt = v.title || "Video thumbnail";
+	          img.loading = "lazy";
+	          img.src = v.thumbnailUrl || "";
+	
+	          const label = document.createElement("div");
+	          label.className = "thumbLabel";
+	          label.textContent = v.title || `Video ${idx + 1}`;
+
+	          btn.appendChild(img);
+	          btn.appendChild(label);
+	          root.appendChild(btn);
+	        });
+	      }
+
+	      function setActiveThumb(root, idx) {
+	        if (!root) return;
+	        const btns = root.querySelectorAll(".thumbBtn");
+	        btns.forEach((b, i) => {
+	          if (i === idx) b.classList.add("active");
+	          else b.classList.remove("active");
+	        });
+	      }
+
+	      function renderAudio(root, data) {
+        root.innerHTML = "";
+	        data.forEach((cat, idx) => {
+          const wrap = document.createElement("div");
+          wrap.className = "category";
+		          // Keep audio tidy: open the first category; others expand on click.
+		          if (idx === 0) wrap.classList.add("open");
+
+	          const bodyId = `cat_${idx}`;
+	          const btn = document.createElement("button");
+	          btn.type = "button";
+	          btn.className = "categoryBtn";
+	          const count = (cat.items || []).length;
+	          btn.textContent = `${cat.category} (${count})`;
+	          btn.setAttribute("aria-controls", bodyId);
+		          btn.setAttribute("aria-expanded", idx === 0 ? "true" : "false");
+	          btn.addEventListener("click", () => {
+		            // Accordion behavior: open one category at a time
+		            const all = root.querySelectorAll(".category");
+		            all.forEach((node) => {
+		              const b = node.querySelector(".categoryBtn");
+		              if (node === wrap) return;
+		              node.classList.remove("open");
+		              if (b) b.setAttribute("aria-expanded", "false");
+		            });
+		            const open = wrap.classList.toggle("open");
+		            btn.setAttribute("aria-expanded", open ? "true" : "false");
+	          });
+	          wrap.appendChild(btn);
+
+	          const body = document.createElement("div");
+	          body.className = "categoryBody";
+	          body.id = bodyId;
+
+          const ul = document.createElement("ul");
+          ul.className = "items";
+
+          (cat.items || []).forEach((it) => {
+            const li = document.createElement("li");
+            li.className = "item";
+
+            const link = unwrapOutlookSafeLink(it.link);
+            const id = link ? extractDriveId(link) : null;
+
+            const left = document.createElement("div");
+            const title = document.createElement("div");
+            title.className = "itemTitle";
+            title.textContent = it.title;
+            left.appendChild(title);
+	            // Client-facing: omit internal notes like voice/gender/version.
+
+	            const actions = document.createElement("div");
+            actions.className = "actions";
+
+		            if (id) {
+		              const preview = document.createElement("a");
+		              preview.className = "pill";
+		              preview.href = "#";
+		              preview.textContent = "Play";
+		              preview.addEventListener("click", (e) => {
+		                e.preventDefault();
+		                openModal(it.title || "Preview", id, `https://drive.google.com/file/d/${id}/preview`);
+		              });
+		              actions.appendChild(preview);
+		            } else if (link) {
+		              // Fallback: if we can't extract a Drive file id, open share link
+		              const a = document.createElement("a");
+		              a.className = "pill";
+		              a.href = link;
+		              a.target = "_blank";
+		              a.rel = "noopener";
+		              a.textContent = "Play";
+		              actions.appendChild(a);
+		            } else {
+		              const pending = document.createElement("span");
+		              pending.className = "itemMeta";
+		              pending.textContent = "Link pending";
+		              actions.appendChild(pending);
+		            }
+
+			    li.appendChild(left);
+			    li.appendChild(actions);
+            ul.appendChild(li);
+          });
+
+	          body.appendChild(ul);
+	          wrap.appendChild(body);
+          root.appendChild(wrap);
+        });
+      }
+
+	      function initShowcase() {
+	        const audioRoot = document.getElementById("audioRoot");
+	        renderAudio(audioRoot, SHOWCASE.audio || []);
+
+	        const vimeo = document.getElementById("vimeoShowcase");
+	        const thumbsRoot = document.getElementById("vimeoThumbs");
+	        const vids = Array.isArray(SHOWCASE.vimeoVideos) ? SHOWCASE.vimeoVideos : [];
+	        let activeIdx = 0;
+
+	        function pick(i, shouldPlay = false) {
+	          // Stop any playing audio when switching videos
+	          closeModal();
+	          activeIdx = Math.max(0, Math.min(i, vids.length - 1));
+	          const chosen = vids[activeIdx];
+	          setActiveThumb(thumbsRoot, activeIdx);
+	          const embedUrl = chosen?.embedUrl || "";
+	          const videoId = extractVimeoVideoId(embedUrl);
+	          const player = ensureVimeoPlayer(vimeo);
+	          const requestId = ++VIMEO_PLAY_REQUEST;
+
+	          // Fallback: if we can't use the API, at least switch the iframe src.
+	          if (!player || !videoId) {
+	            vimeo.src = withVimeoParams(embedUrl);
+	            return;
+	          }
+
+	          // Stop the current video immediately so it doesn't overlap while we load the new one.
+	          player.pause().catch(() => {});
+
+	          // iOS note: user-activation is typically LOST after any async boundary (promise/await).
+	          // So we kick off loadVideo() and immediately attempt to unmute+play within the tap.
+	          let loadPromise;
+	          try {
+	            loadPromise = player.loadVideo(videoId);
+	          } catch {
+	            vimeo.src = withVimeoParams(embedUrl);
+	            return;
+	          }
+
+	          if (shouldPlay) {
+	            // Best-effort: run inside the click stack (no awaits).
+	            try { player.setMuted(false); } catch {}
+	            try { player.setVolume(1); } catch {}
+	            try { player.play(); } catch {}
+	          }
+
+	          Promise.resolve(loadPromise)
+	            .then(() => {
+	              if (requestId !== VIMEO_PLAY_REQUEST) return;
+	              if (shouldPlay) {
+	                // Retry after load completes (may still be limited by iOS policies).
+	                return playVimeoWithSound(player);
+	              }
+	              return player.pause().catch(() => {});
+	            })
+	            .catch(() => {
+	              // If anything goes wrong, fall back to swapping the iframe URL.
+	              vimeo.src = withVimeoParams(embedUrl);
+	            });
+	        }
+
+	        // Thumbnails only switch/load the selected video.
+	        // We intentionally do NOT autoplay on click (more consistent across iOS/mobile).
+	        renderVimeoThumbs(thumbsRoot, vids, (i) => pick(i, false));
+	        if (vids.length > 0) {
+	          // Set initial video (paused). We intentionally do NOT autoplay on page load.
+	          vimeo.src = withVimeoParams(vids[0]?.embedUrl || "");
+	          ensureVimeoPlayer(vimeo);
+	          setActiveThumb(thumbsRoot, 0);
+	        } else {
+	          // Fallback: show the Vimeo showcase embed if no manual video list is configured
+	          vimeo.src = SHOWCASE.vimeoEmbedSrc || "";
+	        }
+	      }
+
+	      function unlockUI() {
+	        document.getElementById("gateCard").classList.add("hidden");
+	        document.getElementById("contentCard").classList.remove("hidden");
+	        initShowcase();
+	      }
+
+	      function lockUI() {
+	        try { localStorage.removeItem(GATE.storageKey); } catch {}
+	        window.location.reload();
+	      }
+
+	      function isUnlocked() {
+	        try { return localStorage.getItem(GATE.storageKey) === "1"; } catch { return false; }
+	      }
+
+	      function setUnlocked() {
+	        try { localStorage.setItem(GATE.storageKey, "1"); } catch {}
+	      }
+
+	      function tryUnlock(input) {
+	        const v = (input || "").trim().toUpperCase();
+	        return v === GATE.password;
+	      }
+
+      window.addEventListener("DOMContentLoaded", () => {
+        document.getElementById("modalClose").addEventListener("click", closeModal);
+        document.getElementById("modal").addEventListener("click", (e) => {
+          if (e.target && e.target.id === "modal") closeModal();
+        });
+        window.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") closeModal();
+        });
+
+	        const err = document.getElementById("gateError");
+	        const input = document.getElementById("gatePassword");
+	        const submit = document.getElementById("gateSubmit");
+
+	        function showErr(on) {
+	          err.style.display = on ? "block" : "none";
+	        }
+
+	        async function attempt() {
+	          showErr(false);
+	          if (tryUnlock(input.value)) {
+	            setUnlocked();
+	            unlockUI();
+	            return;
+	          }
+	          showErr(true);
+	          input.focus();
+	          input.select();
+	        }
+
+	        submit.addEventListener("click", attempt);
+	        input.addEventListener("keydown", (e) => {
+	          if (e.key === "Enter") attempt();
+	        });
+
+	        if (isUnlocked()) {
+	          unlockUI();
+	        } else {
+	          input.focus();
+	        }
+      });
+    </script>
+  </body>
+</html>
